@@ -8,30 +8,58 @@ A comprehensive, production-ready Kubernetes monitoring and logging stack packag
 
 ## Architecture
 
-```
-┌─────────────┐    ┌──────────────┐    ┌─────────────┐
-│  Prometheus │───▶│ Alertmanager │───▶│ MS Teams    │
-│   + Kube-   │    │              │    │ Integration │
-│  State-Met. │    └──────────────┘    └─────────────┘
-└──────┬──────┘                         ▲
-       │ scrape                         │ alerts
-       ▼                                │
-┌──────────────┐    ┌──────────────┐    │
-│  Node        │───▶│  Filebeat    │    │
-│  Exporter    │    │  (DaemonSet) │    │
-└──────────────┘    └──────┬───────┘    │
-       │                   │ logs       │
-       ▼                   ▼            │
-┌──────────────┐    ┌──────────────┐    │
-│  Grafana     │◀───│  Elasticsearch│    │
-│   Dashboard  │    │   (Storage)  │    │
-└──────────────┘    └──────┬───────┘    │
-       │                   │            │
-       ▼                   ▼            │
-┌──────────────┐    ┌──────────────┐    │
-│   Kibana     │    │   K8s        │    │
-│   (Logs)     │    │   Resources  │    │
-└──────────────┘    └──────────────┘    │
+```mermaid
+graph TB
+    subgraph DataCollection["Data Collection"]
+        NS[Node Exporter / Node Metrics]
+        KSM[kube-state-metrics / K8s Resource Metrics]
+        FE[Filebeat / Log Shipper]
+    end
+
+    subgraph Storage["Storage"]
+        ES[Elasticsearch / Log Storage & Indexing]
+        PROM[(Prometheus / Metrics DB)]
+    end
+
+    subgraph Processing["Processing & Alerting"]
+        AM[Alertmanager / Alert Routing]
+        MSTeams[MS Teams / Notifications]
+    end
+
+    subgraph Visualization["Visualization"]
+        Grafana[Grafana / Dashboards]
+        Kibana[Kibana / Log Explorer]
+    end
+
+    %% Metrics flow
+    NS -->|scrape| PROM
+    KSM -->|scrape| PROM
+    PROM -->|alerts| AM
+    AM -->|notify| MSTeams
+
+    %% Logs flow
+    NS -->|logs| FE
+    K8sObjects[Kubernetes Objects / Pods, Nodes, Deployments] -->|scrape| KSM
+
+    %% Storage flow
+    FE -->|index| ES
+
+    %% Visualization flow
+    PROM -->|query| Grafana
+    ES -->|query| Grafana
+    ES -->|explore| Kibana
+
+    classDef collector fill:#4CAF50,color:#fff,stroke:#388E3C
+    classDef storage fill:#2196F3,color:#fff,stroke:#1565C0
+    classDef processing fill:#FF9800,color:#fff,stroke:#E65100
+    classDef viz fill:#9C27B0,color:#fff,stroke:#6A1B9A
+    classDef external fill:#607D8B,color:#fff,stroke:#37474F
+
+    class NS,KSM,FE collector
+    class ES,PROM storage
+    class AM,MSTeams processing
+    class Grafana,Kibana viz
+    class K8sObjects external
 ```
 
 ## Components
@@ -262,7 +290,7 @@ kibana:
 ## MS Teams Integration
 
 1. Create an Incoming Webhook in your MS Teams channel:
-   - Go to your Team → Channels → ... → Connectors → Incoming Webhook
+   - Go to your Team -> Channels -> ... -> Connectors -> Incoming Webhook
    - Copy the webhook URL
 
 2. Configure in Helm values:
