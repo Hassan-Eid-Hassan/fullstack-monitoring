@@ -1,0 +1,77 @@
+{{- if .Values.nodeExporter.enabled -}}
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ include "nodeExporter.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nodeExporter.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "nodeExporter.selectorLabels" . | nindent 6 }}
+  updateStrategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        {{- include "nodeExporter.selectorLabels" . | nindent 8 }}
+    spec:
+      hostNetwork: true
+      hostPID: true
+      serviceAccountName: {{ include "nodeExporter.fullname" . }}
+      automountServiceAccountToken: true
+      {{- with .Values.nodeExporter.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ include "nodeExporter.name" . }}
+          image: "{{ .Values.nodeExporter.image.repository }}:{{ .Values.nodeExporter.image.tag }}"
+          imagePullPolicy: {{ .Values.nodeExporter.image.pullPolicy }}
+          args:
+            - --web.listen-address=0.0.0.0:9100
+            - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run).*
+            - --no-collector.wifi
+            - --no-collector.hwmon
+          ports:
+            - name: metrics
+              containerPort: 9100
+              protocol: TCP
+          securityContext:
+            hostNetwork: true
+            hostPID: true
+            privileged: false
+            runAsNonRoot: false
+            allowPrivilegeEscalation: false
+          resources:
+            {{- toYaml .Values.nodeExporter.resources | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /
+              port: metrics
+            initialDelaySeconds: {{ .Values.nodeExporter.livenessProbe.initialDelaySeconds | default 10 }}
+            periodSeconds: {{ .Values.nodeExporter.livenessProbe.periodSeconds | default 10 }}
+            timeoutSeconds: {{ .Values.nodeExporter.livenessProbe.timeoutSeconds | default 3 }}
+            failureThreshold: {{ .Values.nodeExporter.livenessProbe.failureThreshold | default 3 }}
+          readinessProbe:
+            httpGet:
+              path: /
+              port: metrics
+            initialDelaySeconds: {{ .Values.nodeExporter.readinessProbe.initialDelaySeconds | default 5 }}
+            periodSeconds: {{ .Values.nodeExporter.readinessProbe.periodSeconds | default 5 }}
+            timeoutSeconds: {{ .Values.nodeExporter.readinessProbe.timeoutSeconds | default 3 }}
+            failureThreshold: {{ .Values.nodeExporter.readinessProbe.failureThreshold | default 3 }}
+      {{- with .Values.nodeExporter.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeExporter.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeExporter.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

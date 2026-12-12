@@ -1,110 +1,124 @@
-apiVersion: {{ template "deployment.apiVersion" . }}
+{{- if .Values.msteams.enabled -}}
+apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ template "msteams.name" . }}-deployment
+  name: {{ include "msteams.fullname" . }}
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "msteams.labels" . | nindent 4 }}
 spec:
-  replicas: {{ $.Values.msteams.replicaCount }}
+  replicas: {{ .Values.msteams.replicaCount }}
   selector:
     matchLabels:
-      app: {{ template "msteams.name" . }}
-      release: {{ .Release.Name }}
+      {{- include "msteams.selectorLabels" . | nindent 6 }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   template:
     metadata:
       labels:
-        app: {{ template "msteams.name" . }}
-        release: {{ .Release.Name }}
-{{- if $.Values.msteams.podLabels }}
-{{ toYaml $.Values.msteams.podLabels | indent 8 }}
-{{- end }}
+        {{- include "msteams.selectorLabels" . | nindent 8 }}
+        {{- with .Values.msteams.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/prometheus-msteams/prometheus-msteams-configMapConfig.yaml") . | sha256sum }}
         checksum/msteams-card-templates: {{ include (print $.Template.BasePath "/prometheus-msteams/prometheus-msteams-configMapTemplate.yaml") . | sha256sum }}
-{{- if $.Values.msteams.podAnnotations }}
-{{ toYaml $.Values.msteams.podAnnotations | indent 8 }}
-{{- end }}
+        {{- with .Values.msteams.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
     spec:
-      {{- if $.Values.msteams.imagePullSecrets }}
+      automountServiceAccountToken: true
+      {{- with .Values.msteams.imagePullSecrets }}
       imagePullSecrets:
-{{ toYaml $.Values.msteams.imagePullSecrets | indent 8 }}
-      {{- end}}
-      volumes:
-        - name: config-volume
-          configMap:
-            name: {{ template "msteams.name" . }}-config
-        - name: card-template-volume
-          configMap:
-            name: {{ template "msteams.name" . }}-card-template
-      {{- if $.Values.msteams.extraConfigmapMounts }}
-      {{ toYaml $.Values.msteams.extraConfigmapMounts | nindent 8 }}
+        {{- toYaml . | nindent 8 }}
       {{- end }}
       containers:
-        - name: {{ .Chart.Name }}
-          image: "{{ $.Values.msteams.image.repository }}:{{ $.Values.msteams.image.tag }}"
-{{- if $.Values.msteams.containerSecurityContext }}
+        - name: {{ include "msteams.name" . }}
+          image: "{{ .Values.msteams.image.repository }}:{{ .Values.msteams.image.tag }}"
+          imagePullPolicy: {{ .Values.msteams.image.pullPolicy }}
           securityContext:
-{{ toYaml $.Values.msteams.containerSecurityContext | indent 12 }}
-{{- end }}
-          imagePullPolicy: {{ $.Values.msteams.image.pullPolicy }}
+            {{- toYaml .Values.msteams.containerSecurityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.msteams.container.port }}
+              protocol: TCP
           env:
-            {{- range $key, $value := $.Values.msteams.extraEnvs }}
+            {{- range .Values.msteams.connectors }}
+            - name: {{ .name | upper | replace "-" "_" }}_WEBHOOK_URL
+              value: {{ .url | quote }}
+            {{- end }}
+            {{- range $key, $value := .Values.msteams.extraEnvs }}
             - name: {{ $key }}
               value: {{ $value | quote }}
             {{- end }}
-          {{- if $.Values.msteams.envFrom }}
+          {{- if .Values.msteams.envFrom }}
           envFrom:
-            {{- toYaml $.Values.msteams.envFrom | nindent 12 }}
+            {{- toYaml .Values.msteams.envFrom | nindent 12 }}
           {{- end }}
           volumeMounts:
             - name: config-volume
               mountPath: /etc/config
+              readOnly: true
             - name: card-template-volume
               mountPath: /etc/template
-          {{- if $.Values.msteams.extraVolumeMounts }}
-          {{ toYaml $.Values.msteams.extraVolumeMounts | nindent 12 }}
-          {{- end }}
+              readOnly: true
+            {{- with .Values.msteams.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           args:
             - -config-file=/etc/config/connectors.yaml
-            - -template-file={{ $.Values.msteams.templateFile }}
-          {{- with $.Values.msteams.container.additionalArgs }}
-{{ toYaml . | indent 12 }}
-          {{- end}}
-          ports:
-          - name: http
-            containerPort: {{ $.Values.msteams.container.port }}
-            protocol: TCP
+            - -template-file=/etc/template/card.tmpl
+            {{- with .Values.msteams.container.additionalArgs }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           readinessProbe:
             httpGet:
               path: /config
               port: http
             initialDelaySeconds: 1
             periodSeconds: 3
+            timeoutSeconds: 3
+            failureThreshold: 3
           livenessProbe:
             httpGet:
               path: /config
               port: http
             initialDelaySeconds: 10
             periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
           resources:
-{{ toYaml $.Values.msteams.resources | indent 12 }}
-    {{- with $.Values.msteams.podSecurityContext }}
+            {{- toYaml .Values.msteams.resources | nindent 12 }}
+      volumes:
+        - name: config-volume
+          configMap:
+            name: {{ include "msteams.fullname" . }}-config
+        - name: card-template-volume
+          configMap:
+            name: {{ include "msteams.fullname" . }}-card-template
+        {{- with .Values.msteams.extraConfigmapMounts }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.msteams.podSecurityContext }}
       securityContext:
-{{ toYaml . | indent 8 }}
-    {{- end }}
-    {{- with $.Values.msteams.nodeSelector }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.msteams.nodeSelector }}
       nodeSelector:
-{{ toYaml . | indent 8 }}
-    {{- end }}
-    {{- with $.Values.msteams.affinity }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.msteams.affinity }}
       affinity:
-{{ toYaml . | indent 8 }}
-    {{- end }}
-    {{- with $.Values.msteams.tolerations }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.msteams.tolerations }}
       tolerations:
-{{ toYaml . | indent 8 }}
-    {{- end }}
-    {{- if $.Values.msteams.priorityClassName }}
-      priorityClassName: {{ $.Values.msteams.priorityClassName }}
-    {{- end }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.msteams.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+{{- end }}

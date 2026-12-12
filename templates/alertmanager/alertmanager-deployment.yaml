@@ -1,0 +1,100 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "alertmanager.fullname" . }}-deployment
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "alertmanager.labels" . | nindent 4 }}
+spec:
+  {{- if not (.Values.alertmanager.autoscaling.enabled | default false) }}
+  replicas: {{ .Values.alertmanager.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "alertmanager.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      {{- with .Values.alertmanager.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "alertmanager.labels" . | nindent 8 }}
+        {{- with .Values.alertmanager.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "alertmanager.serviceAccountName" . }}
+      securityContext:
+        runAsNonRoot: {{ .Values.alertmanager.securityContext.runAsNonRoot | default true }}
+        runAsUser: {{ .Values.alertmanager.securityContext.runAsUser | default 65534 }}
+        fsGroup: 65534
+      containers:
+        - name: {{ .Values.alertmanager.podName | default "alertmanager" }}
+          image: "{{ .Values.alertmanager.image.repository }}:{{ .Values.alertmanager.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.alertmanager.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          args:
+            - "--config.file=/etc/alertmanager/alertmanager.yml"
+            - "--storage.path=/alertmanager"
+            - "--cluster.advertise-address=$(POD_IP):9094"
+            - "--log.level=info"
+          env:
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          ports:
+            - name: http
+              containerPort: 9093
+              protocol: TCP
+            - name: cluster-peer
+              containerPort: 9094
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /-/healthy
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.alertmanager.resources | nindent 12 }}
+          volumeMounts:
+            - name: alertmanager-config
+              mountPath: /etc/alertmanager
+              readOnly: true
+            - name: alertmanager-templates
+              mountPath: /etc/alertmanager-templates
+              readOnly: true
+            - name: alertmanager-storage
+              mountPath: /alertmanager
+      volumes:
+        - name: alertmanager-config
+          configMap:
+            name: {{ include "alertmanager.fullname" . }}-config
+        - name: alertmanager-templates
+          configMap:
+            name: {{ include "alertmanager.fullname" . }}-templates
+        {{- if .Values.alertmanager.storage.enabled }}
+        - name: alertmanager-storage
+          persistentVolumeClaim:
+            claimName: {{ include "alertmanager.fullname" . }}-storage
+        {{- else }}
+        - name: alertmanager-storage
+          emptyDir: {}
+        {{- end }}

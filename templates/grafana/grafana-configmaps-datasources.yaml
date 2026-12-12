@@ -1,0 +1,59 @@
+{{- if or .Values.grafana.datasources.enabled .Values.grafana.forceDeployDatasources }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "grafana.fullname" . }}-datasource
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "grafana.labels" . | nindent 4 }}
+    grafana_datasource: "1"
+data:
+  datasource.yaml: |-
+    apiVersion: 1
+    {{- if .Values.grafana.deleteDatasources }}
+    deleteDatasources:
+      {{- toYaml .Values.grafana.deleteDatasources | nindent 6 }}
+    {{- end }}
+    {{- if .Values.grafana.prune }}
+    prune: {{ .Values.grafana.prune }}
+    {{- end }}
+    datasources:
+      # Prometheus datasource
+      - name: Prometheus
+        type: prometheus
+        uid: prometheus
+        url: http://{{ .Release.Name }}-prometheus:9090
+        access: proxy
+        isDefault: true
+        editable: true
+        jsonData:
+          httpMethod: {{ .Values.grafana.datasources.httpMethod | default "POST" }}
+          timeInterval: {{ .Values.grafana.datasources.defaultDatasourceScrapeInterval | default "30s" }}
+          {{- if .Values.grafana.datasources.timeout }}
+          timeout: {{ .Values.grafana.datasources.timeout }}
+          {{- end }}
+    {{- if .Values.grafana.datasources.alertmanager.enabled }}
+      # Alertmanager datasource
+      - name: Alertmanager
+        type: alertmanager
+        uid: alertmanager
+        url: http://{{ .Release.Name }}-alertmanager:9093
+        access: proxy
+        editable: true
+        jsonData:
+          handleGrafanaManagedAlerts: {{ .Values.grafana.datasources.alertmanager.handleGrafanaManagedAlerts }}
+          implementation: {{ .Values.grafana.datasources.alertmanager.implementation | default "prometheus" }}
+    {{- end }}
+    {{- if .Values.elasticsearch.enabled }}
+      # Elasticsearch datasource
+      - name: Elasticsearch
+        type: elasticsearch
+        uid: elasticsearch
+        url: http://{{ .Release.Name }}-elasticsearch:9200
+        access: proxy
+        editable: true
+        jsonData:
+          esVersion: {{ .Values.elasticsearch.version | default "8.0.0" }}
+          timeField: "{{ .Values.elasticsearch.timeField | default "@timestamp" }}"
+    {{- end }}
+{{- end }}

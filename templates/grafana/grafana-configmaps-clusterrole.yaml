@@ -1,0 +1,39 @@
+{{- if .Values.grafana.clusterRole.create }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "grafana.fullname" . }}-clusterrole
+  labels:
+    {{- include "grafana.labels" . | nindent 4 }}
+rules:
+  # Core resources - get, list, watch for dashboard provisioning
+  - apiGroups: [""]
+    resources:
+      - pods
+      - nodes
+      - namespaces
+      - deployments
+      - services
+      - endpoints
+      - persistentvolumes
+      - persistentvolumeclaims
+      - configmaps
+      - secrets
+      - statefulsets
+      - daemonsets
+      - jobs
+      - cronjobs
+      - replicasets
+      - ingresses
+      - horizontalpodautoscalers
+      - networkpolicies
+      - limitranges
+      - resourcequotas
+      - events
+    verbs: ["get", "list", "watch"]
+  # nodes/proxy for node metrics
+  - apiGroups: [""]
+    resources:
+      - nodes/proxy
+    verbs: ["get"]
+{{- end }}

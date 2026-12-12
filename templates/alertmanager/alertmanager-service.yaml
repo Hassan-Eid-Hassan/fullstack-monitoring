@@ -3,17 +3,21 @@ kind: Service
 metadata:
   name: {{ include "alertmanager.fullname" . }}-svc
   namespace: {{ .Release.Namespace }}
-  annotations:
-    prometheus.io/scrape: 'true'
-    prometheus.io/port:   '9090'
   labels:
     {{- include "alertmanager.labels" . | nindent 4 }}
 spec:
-  type: {{ $.Values.alertmanager.service.type }}
+  type: {{ .Values.alertmanager.service.type }}
   ports:
-    - port: {{ $.Values.alertmanager.service.port }}
-      targetPort: {{ $.Values.alertmanager.portName }}
-      protocol: {{ $.Values.alertmanager.portProtocol }}
-      name: {{ $.Values.alertmanager.portName }}
+    - port: {{ .Values.alertmanager.service.port }}
+      targetPort: http
+      protocol: TCP
+      name: http
+      {{- if and (eq .Values.alertmanager.service.type "NodePort") .Values.alertmanager.service.nodePort }}
+      nodePort: {{ .Values.alertmanager.service.nodePort }}
+      {{- end }}
+    - port: 9094
+      targetPort: 9094
+      protocol: TCP
+      name: cluster-peer
   selector:
     {{- include "alertmanager.selectorLabels" . | nindent 4 }}

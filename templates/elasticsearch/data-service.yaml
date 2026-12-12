@@ -1,0 +1,23 @@
+{{- if .Values.elasticsearch.enabled -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "elasticsearch.dataService" . }}
+  labels:
+    {{- include "elasticsearch.labels" . | nindent 4 }}
+    app.kubernetes.io/component: data
+  annotations:
+    helm.sh/hook-weight: "-1"
+spec:
+  type: {{ .Values.elasticsearch.service.type | default "ClusterIP" }}
+  ports:
+    - name: http
+      port: {{ include "elasticsearch.servicePort" . }}
+      targetPort: 9200
+      protocol: TCP
+  {{- if eq .Values.elasticsearch.service.type "NodePort" }}
+      nodePort: {{ .Values.elasticsearch.service.nodePort }}
+  {{- end }}
+  selector:
+    {{- include "elasticsearch.dataSelectorLabels" . | nindent 4 }}
+{{- end }}

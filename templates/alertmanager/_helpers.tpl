@@ -2,19 +2,19 @@
 Expand the name of the chart.
 */}}
 {{- define "alertmanager.name" -}}
-{{- default "alertmanager" $.Values.alertmanager.nameOverride | trunc 63 | trimSuffix "-" }}
+{{- $a := (index .Values "alertmanager" | default dict) -}}
+{{- default .Chart.Name ($a.nameOverride | default "") | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
 {{/*
 Create a default fully qualified app name.
-We truncate at 63 chars because some Kubernetes name fields are limited to this (by the DNS naming spec).
-If release name contains chart name it will be used as a full name.
 */}}
 {{- define "alertmanager.fullname" -}}
-{{- if $.Values.alertmanager.fullnameOverride }}
-{{- $.Values.alertmanager.fullnameOverride | trunc 63 | trimSuffix "-" }}
+{{- $a := (index .Values "alertmanager" | default dict) -}}
+{{- if $a.fullnameOverride }}
+{{- $a.fullnameOverride | trunc 63 | trimSuffix "-" }}
 {{- else }}
-{{- $name := default "alertmanager" $.Values.alertmanager.nameOverride }}
+{{- $name := default .Chart.Name ($a.nameOverride | default "") }}
 {{- if contains $name .Release.Name }}
 {{- .Release.Name | trunc 63 | trimSuffix "-" }}
 {{- else }}
@@ -24,22 +24,11 @@ If release name contains chart name it will be used as a full name.
 {{- end }}
 
 {{/*
-Create chart name and version as used by the chart label.
-*/}}
-{{- define "alertmanager.chart" -}}
-{{- printf "%s-%s" "alertmanager" .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
-{{- end }}
-
-{{/*
 Common labels
 */}}
 {{- define "alertmanager.labels" -}}
-helm.sh/chart: {{ include "alertmanager.chart" . }}
-{{ include "alertmanager.selectorLabels" . }}
-{{- if .Chart.AppVersion }}
-app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
-{{- end }}
-app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{ include "gpa-stack.labels" . }}
+app.kubernetes.io/component: alertmanager
 {{- end }}
 
 {{/*
@@ -48,6 +37,24 @@ Selector labels
 {{- define "alertmanager.selectorLabels" -}}
 app.kubernetes.io/name: {{ include "alertmanager.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
-app: {{ include "alertmanager.name" . }}
-release: {{ .Release.Name }}
+app.kubernetes.io/component: alertmanager
+{{- end }}
+
+{{/*
+Create the service name
+*/}}
+{{- define "alertmanager.serviceName" -}}
+{{- printf "%s-svc" (include "alertmanager.fullname" .) }}
+{{- end }}
+
+{{/*
+Create the service account name
+*/}}
+{{- define "alertmanager.serviceAccountName" -}}
+{{- $a := (index .Values "alertmanager" | default dict) -}}
+{{- if $a.serviceAccount.create }}
+{{- default (include "alertmanager.fullname" .) ($a.serviceAccount.name | default "") }}
+{{- else }}
+{{- default "default" ($a.serviceAccount.name | default "") }}
+{{- end }}
 {{- end }}

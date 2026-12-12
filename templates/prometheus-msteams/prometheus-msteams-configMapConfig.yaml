@@ -1,23 +1,25 @@
+{{- if .Values.msteams.enabled -}}
 ---
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ template "msteams.name" . }}-config
+  name: {{ include "msteams.fullname" . }}-config
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "msteams.labels" . | nindent 4 }}
 data:
   connectors.yaml: |
-    {{- with $.Values.msteams.connectors }}
+    {{- with .Values.msteams.connectors }}
     connectors:
-{{ toYaml . | indent 6 }}
-    {{- end}}
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
     connectors_with_custom_templates:
-{{- range $index, $connectorWithCustomTemplate := $.Values.msteams.connectorsWithCustomTemplates }}
+      {{- range $index, $connectorWithCustomTemplate := .Values.msteams.connectorsWithCustomTemplates }}
       - request_path: {{ $connectorWithCustomTemplate.request_path }}
         template_file: /etc/template/custom_card_{{ $index }}.tmpl
         webhook_url: {{ $connectorWithCustomTemplate.webhook_url }}
-{{- if hasKey $connectorWithCustomTemplate "escape_underscores" }}
+        {{- if hasKey $connectorWithCustomTemplate "escape_underscores" }}
         escape_underscores: {{ $connectorWithCustomTemplate.escape_underscores }}
-{{- end }}
+        {{- end }}
+      {{- end }}
 {{- end }}

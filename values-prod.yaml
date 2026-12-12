@@ -1,0 +1,289 @@
+# =============================================================================
+# GPA Stack - Production Values
+# Optimized for production Kubernetes clusters with high availability
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Namespace
+# -----------------------------------------------------------------------------
+createNamespace: true
+namespace: monitoring
+
+# -----------------------------------------------------------------------------
+# Global
+# -----------------------------------------------------------------------------
+global:
+  imagePullSecrets: []
+  commonLabels:
+    environment: production
+
+# -----------------------------------------------------------------------------
+# Prometheus - Production settings (HA)
+# -----------------------------------------------------------------------------
+prometheus:
+  enabled: true
+  replicaCount: 2
+  storage:
+    enabled: true
+    size: 100Gi
+    storageClassName: ""
+  retention: 60d
+  scrapeInterval: 15s
+  evaluationInterval: 15s
+  resources:
+    limits:
+      cpu: 4000m
+      memory: 8Gi
+    requests:
+      cpu: 2000m
+      memory: 4Gi
+  service:
+    type: ClusterIP
+    nodePort: null
+  ingress:
+    enabled: true
+    className: nginx
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt-prod
+      nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    hosts:
+      - host: prometheus.your-domain.com
+        paths:
+          - path: /
+            pathType: Prefix
+    tls:
+      - secretName: prometheus-tls
+        hosts:
+          - prometheus.your-domain.com
+
+# -----------------------------------------------------------------------------
+# Alertmanager - Production settings (HA)
+# -----------------------------------------------------------------------------
+alertmanager:
+  enabled: true
+  replicaCount: 3
+  storage:
+    enabled: true
+    size: 20Gi
+    storageClassName: ""
+  resources:
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+    requests:
+      cpu: 500m
+      memory: 512Mi
+  service:
+    type: ClusterIP
+    nodePort: null
+  ingress:
+    enabled: true
+    className: nginx
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt-prod
+      nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    hosts:
+      - host: alertmanager.your-domain.com
+        paths:
+          - path: /
+            pathType: Prefix
+    tls:
+      - secretName: alertmanager-tls
+        hosts:
+          - alertmanager.your-domain.com
+  alertmanagerConfig:
+    global:
+      resolveTimeout: 5m
+    route:
+      groupBy:
+        - namespace
+        - alertname
+        - severity
+      groupWait: 10s
+      groupInterval: 5m
+      repeatInterval: 1h
+      receiver: msteams-critical
+      routes:
+        - matchers:
+            - severity = critical
+          receiver: msteams-critical
+          groupWait: 10s
+          groupInterval: 5m
+          repeatInterval: 15m
+        - matchers:
+            - severity = warning
+          receiver: msteams-warning
+          groupWait: 30s
+          groupInterval: 5m
+          repeatInterval: 1h
+        - matchers:
+            - severity = info
+          receiver: null
+
+# -----------------------------------------------------------------------------
+# Grafana - Production settings (HA)
+# -----------------------------------------------------------------------------
+grafana:
+  enabled: true
+  replicaCount: 2
+  adminPassword: ""  # Generate a strong password or use external secret
+  persistence:
+    enabled: true
+    size: 20Gi
+    storageClassName: ""
+  resources:
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+    requests:
+      cpu: 500m
+      memory: 512Mi
+  service:
+    type: ClusterIP
+    nodePort: null
+  ingress:
+    enabled: true
+    className: nginx
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt-prod
+      nginx.ingress.kubernetes.io/ssl-redirect: "true"
+      nginx.ingress.kubernetes.io/auth-type: basic
+      nginx.ingress.kubernetes.io/auth-secret: grafana-auth
+      nginx.ingress.kubernetes.io/auth-realm: "Authentication Required"
+    hosts:
+      - host: grafana.your-domain.com
+        paths:
+          - path: /
+            pathType: Prefix
+    tls:
+      - secretName: grafana-tls
+        hosts:
+          - grafana.your-domain.com
+
+# -----------------------------------------------------------------------------
+# node-exporter - Production settings
+# -----------------------------------------------------------------------------
+nodeExporter:
+  enabled: true
+  resources:
+    limits:
+      cpu: 500m
+      memory: 256Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
+  service:
+    type: ClusterIP
+
+# -----------------------------------------------------------------------------
+# kube-state-metrics - Production settings
+# -----------------------------------------------------------------------------
+kubeStateMetrics:
+  enabled: true
+  replicaCount: 1
+  resources:
+    limits:
+      cpu: 1000m
+      memory: 512Mi
+    requests:
+      cpu: 250m
+      memory: 256Mi
+
+# -----------------------------------------------------------------------------
+# MS Teams - Production settings
+# -----------------------------------------------------------------------------
+msteams:
+  enabled: true
+  connectors:
+    - name: critical
+      url: ""  # Fill in your MS Teams webhook URL for critical alerts
+    - name: warning
+      url: ""  # Fill in your MS Teams webhook URL for warning alerts
+
+# -----------------------------------------------------------------------------
+# Elasticsearch - Production settings (HA)
+# -----------------------------------------------------------------------------
+elasticsearch:
+  enabled: true
+  master:
+    replicaCount: 3
+    storage:
+      size: 100Gi
+      storageClassName: ""
+    resources:
+      limits:
+        cpu: 4000m
+        memory: 8Gi
+      requests:
+        cpu: 2000m
+        memory: 4Gi
+    jvmOptions: "-Xms4g -Xmx4g"
+  data:
+    replicaCount: 3
+    storage:
+      size: 200Gi
+      storageClassName: ""
+    resources:
+      limits:
+        cpu: 4000m
+        memory: 16Gi
+      requests:
+        cpu: 2000m
+        memory: 8Gi
+    jvmOptions: "-Xms8g -Xmx8g"
+  coordinating:
+    replicaCount: 2
+    resources:
+      limits:
+        cpu: 2000m
+        memory: 4Gi
+      requests:
+        cpu: 1000m
+        memory: 2Gi
+  service:
+    type: ClusterIP
+
+# -----------------------------------------------------------------------------
+# Filebeat - Production settings
+# -----------------------------------------------------------------------------
+filebeat:
+  enabled: true
+  resources:
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+    requests:
+      cpu: 250m
+      memory: 512Mi
+
+# -----------------------------------------------------------------------------
+# Kibana - Production settings (HA)
+# -----------------------------------------------------------------------------
+kibana:
+  enabled: true
+  replicaCount: 2
+  resources:
+    limits:
+      cpu: 2000m
+      memory: 4Gi
+    requests:
+      cpu: 1000m
+      memory: 2Gi
+  service:
+    type: ClusterIP
+    nodePort: null
+  ingress:
+    enabled: true
+    className: nginx
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt-prod
+      nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    hosts:
+      - host: kibana.your-domain.com
+        paths:
+          - path: /
+            pathType: Prefix
+    tls:
+      - secretName: kibana-tls
+        hosts:
+          - kibana.your-domain.com

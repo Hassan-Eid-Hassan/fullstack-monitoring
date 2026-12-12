@@ -1,0 +1,186 @@
+{{- if .Values.networkPolicy.enabled -}}
+---
+# Allow Prometheus to scrape all namespaces
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "prometheus.fullname" . }}-scrape
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "prometheus.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "prometheus.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - port: {{ .Values.prometheus.service.port }}
+          protocol: TCP
+      from:
+        - namespaceSelector: {}
+        - podSelector: {}
+---
+# Allow Grafana to reach Prometheus, Alertmanager, and Elasticsearch
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "grafana.fullname" . }}-egress
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "grafana.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "grafana.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Egress
+  egress:
+    # Allow DNS resolution
+    - ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # Allow Grafana to reach Prometheus
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "prometheus.selectorLabels" . | nindent 14 }}
+      ports:
+        - port: {{ .Values.prometheus.service.port }}
+          protocol: TCP
+    # Allow Grafana to reach Alertmanager
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "alertmanager.selectorLabels" . | nindent 14 }}
+      ports:
+        - port: {{ .Values.alertmanager.service.port }}
+          protocol: TCP
+    # Allow Grafana to reach Elasticsearch
+    {{- if .Values.elasticsearch }}
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: elasticsearch
+      ports:
+        - port: 9200
+          protocol: TCP
+    {{- end }}
+---
+# Allow Filebeat to reach Elasticsearch
+{{- if .Values.filebeat }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "filebeat.fullname" . }}-egress
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "filebeat.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "filebeat.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Egress
+  egress:
+    # Allow DNS resolution
+    - ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # Allow Filebeat to reach Elasticsearch
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: elasticsearch
+      ports:
+        - port: 9200
+          protocol: TCP
+        - port: 9300
+          protocol: TCP
+{{- end }}
+---
+# Allow Kibana to reach Elasticsearch
+{{- if .Values.kibana }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "kibana.fullname" . }}-egress
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kibana.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "kibana.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Egress
+  egress:
+    # Allow DNS resolution
+    - ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # Allow Kibana to reach Elasticsearch
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: elasticsearch
+      ports:
+        - port: 9200
+          protocol: TCP
+{{- end }}
+---
+# Restrict external access: only ingress-enabled services can be accessed externally
+{{- range $service, $config := .Values.ingress }}
+{{- if $config.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $service }}-ingress-access
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    app.kubernetes.io/component: {{ $service }}
+    app.kubernetes.io/managed-by: {{ $.Release.Service }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: {{ $service }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from: []
+      ports:
+        - port: {{ $config.port | default 80 }}
+          protocol: TCP
+{{- end }}
+{{- end }}
+---
+# Default deny all ingress traffic in the namespace (optional, uncomment to enforce)
+# apiVersion: networking.k8s.io/v1
+# kind: NetworkPolicy
+# metadata:
+#   name: default-deny-ingress
+#   namespace: {{ .Release.Namespace }}
+# spec:
+#   podSelector: {}
+#   policyTypes:
+#     - Ingress
+---
+# Default deny all egress traffic in the namespace (optional, uncomment to enforce)
+# apiVersion: networking.k8s.io/v1
+# kind: NetworkPolicy
+# metadata:
+#   name: default-deny-egress
+#   namespace: {{ .Release.Namespace }}
+# spec:
+#   podSelector: {}
+#   policyTypes:
+#     - Egress
+{{- end }}

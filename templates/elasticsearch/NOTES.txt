@@ -1,0 +1,33 @@
+Elasticsearch has been installed. Here's how to access it:
+
+1. **Data Node Service (HTTP API):**
+   The Elasticsearch data nodes are exposed via a {{ .Values.elasticsearch.service.type | default "ClusterIP" }} service on port {{ .Values.elasticsearch.service.port | default 9200 }}.
+
+   To access Elasticsearch from within the cluster:
+     curl http://{{ include "elasticsearch.dataService" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.elasticsearch.service.port | default 9200 }}/_cluster/health
+
+   To port-forward for local access:
+     kubectl port-forward svc/{{ include "elasticsearch.dataService" . }} {{ .Values.elasticsearch.service.port | default 9200 }}:9200
+     curl http://localhost:{{ .Values.elasticsearch.service.port | default 9200 }}/_cluster/health
+
+2. **Cluster Health:**
+   Check the cluster health status:
+     curl http://localhost:{{ .Values.elasticsearch.service.port | default 9200 }}/_cluster/health?pretty
+
+3. **Node Information:**
+   View node details:
+     curl http://localhost:{{ .Values.elasticsearch.service.port | default 9200 }}/_nodes?pretty
+
+4. **Master Nodes:**
+   Master nodes are accessible via the headless service:
+     {{ include "elasticsearch.masterService" . }}.{{ .Release.Namespace }}.svc.cluster.local
+
+5. **StatefulSet Pods:**
+   Master StatefulSet: {{ include "elasticsearch.master.fullname" . }} ({{ .Values.elasticsearch.master.replicaCount }} replicas)
+   Data StatefulSet: {{ include "elasticsearch.data.fullname" . }} ({{ .Values.elasticsearch.data.replicaCount }} replicas)
+
+6. **View Logs:**
+     kubectl logs -l app.kubernetes.io/component=master -n {{ .Release.Namespace }}
+     kubectl logs -l app.kubernetes.io/component=data -n {{ .Release.Namespace }}
+
+Note: X-Pack security is disabled by default. For production deployments, enable security by setting xpack.security.enabled to true and configuring appropriate credentials.

@@ -2,19 +2,19 @@
 Expand the name of the chart.
 */}}
 {{- define "prometheus.name" -}}
-{{- default "prometheus" $.Values.prometheus.nameOverride | trunc 63 | trimSuffix "-" }}
+{{- $p := (index .Values "prometheus" | default dict) -}}
+{{- default .Chart.Name ($p.nameOverride | default "") | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
 {{/*
 Create a default fully qualified app name.
-We truncate at 63 chars because some Kubernetes name fields are limited to this (by the DNS naming spec).
-If release name contains chart name it will be used as a full name.
 */}}
 {{- define "prometheus.fullname" -}}
-{{- if $.Values.prometheus.fullnameOverride }}
-{{- $.Values.prometheus.fullnameOverride | trunc 63 | trimSuffix "-" }}
+{{- $p := (index .Values "prometheus" | default dict) -}}
+{{- if $p.fullnameOverride }}
+{{- $p.fullnameOverride | trunc 63 | trimSuffix "-" }}
 {{- else }}
-{{- $name := default "prometheus" $.Values.prometheus.nameOverride }}
+{{- $name := default .Chart.Name ($p.nameOverride | default "") }}
 {{- if contains $name .Release.Name }}
 {{- .Release.Name | trunc 63 | trimSuffix "-" }}
 {{- else }}
@@ -24,22 +24,11 @@ If release name contains chart name it will be used as a full name.
 {{- end }}
 
 {{/*
-Create chart name and version as used by the chart label.
-*/}}
-{{- define "prometheus.chart" -}}
-{{- printf "%s-%s" "prometheus" .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
-{{- end }}
-
-{{/*
 Common labels
 */}}
 {{- define "prometheus.labels" -}}
-helm.sh/chart: {{ include "prometheus.chart" . }}
-{{ include "prometheus.selectorLabels" . }}
-{{- if .Chart.AppVersion }}
-app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
-{{- end }}
-app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{ include "gpa-stack.labels" . }}
+app.kubernetes.io/component: prometheus
 {{- end }}
 
 {{/*
@@ -48,17 +37,24 @@ Selector labels
 {{- define "prometheus.selectorLabels" -}}
 app.kubernetes.io/name: {{ include "prometheus.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
-app: {{ include "prometheus.name" . }}
-release: {{ .Release.Name }}
+app.kubernetes.io/component: prometheus
 {{- end }}
 
 {{/*
-Create the name of the service account to use
+Create the service name
+*/}}
+{{- define "prometheus.serviceName" -}}
+{{- printf "%s-svc" (include "prometheus.fullname" .) }}
+{{- end }}
+
+{{/*
+Create the service account name
 */}}
 {{- define "prometheus.serviceAccountName" -}}
-{{- if $.Values.prometheus.serviceAccount.create }}
-{{- default (include "prometheus.fullname" .) $.Values.prometheus.serviceAccount.name }}-sa
+{{- $p := (index .Values "prometheus" | default dict) -}}
+{{- if $p.serviceAccount.create }}
+{{- default (include "prometheus.fullname" .) ($p.serviceAccount.name | default "") }}
 {{- else }}
-{{- default "default" $.Values.prometheus.serviceAccount.name }}
+{{- default "default" ($p.serviceAccount.name | default "") }}
 {{- end }}
 {{- end }}

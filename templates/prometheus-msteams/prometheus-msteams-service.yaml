@@ -1,34 +1,24 @@
+{{- if .Values.msteams.enabled -}}
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ template "msteams.name" . }}
+  name: {{ include "msteams.fullname" . }}
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "msteams.labels" . | nindent 4 }}
 spec:
-  type: {{ $.Values.msteams.service.type }}
-  {{- if eq $.Values.msteams.service.type "LoadBalancer" }}
-  {{- if $.Values.msteams.service.loadBalancerIP }}
-  loadBalancerIP: {{ $.Values.msteams.service.loadBalancerIP | quote }}
-  {{- end }}
-  {{- if $.Values.msteams.service.loadBalancerSourceRanges }}
-  loadBalancerSourceRanges:
-    {{- range $.Values.msteams.service.loadBalancerSourceRanges }}
-    - {{ . | quote }}
-    {{- end }}
-  {{- end }}
-  {{- end }}
-  {{- if $.Values.msteams.service.externalTrafficPolicy }}
-  externalTrafficPolicy: {{ $.Values.msteams.service.externalTrafficPolicy }}
-  {{- end }}
+  type: {{ .Values.msteams.service.type }}
   ports:
-    - port: {{ $.Values.msteams.service.port }}
+    - port: {{ .Values.msteams.service.port }}
       targetPort: http
       protocol: TCP
       name: http
-  {{- if $.Values.msteams.service.externalIPs }}
-  externalIPs:
-    {{- toYaml $.Values.msteams.service.externalIPs | nindent 4 }}
-  {{- end }}
+      {{- if and (eq .Values.msteams.service.type "NodePort") .Values.msteams.service.nodePort }}
+      nodePort: {{ .Values.msteams.service.nodePort }}
+      {{- end }}
+      {{- if .Values.msteams.service.appProtocol }}
+      appProtocol: {{ .Values.msteams.service.appProtocol }}
+      {{- end }}
   selector:
     {{- include "msteams.selectorLabels" . | nindent 4 }}
+{{- end }}

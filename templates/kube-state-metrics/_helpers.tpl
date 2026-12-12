@@ -3,7 +3,8 @@
 Expand the name of the chart.
 */}}
 {{- define "kube-state-metrics.name" -}}
-{{- default "kube-state-metrics" $.Values.kubeStateMetrics.nameOverride | trunc 63 | trimSuffix "-" -}}
+{{- $k := (index $.Values "kubeStateMetrics" | default dict) -}}
+{{- default "kube-state-metrics" ($k.nameOverride | default "") | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
 {{/*
@@ -12,10 +13,11 @@ We truncate at 63 chars because some Kubernetes name fields are limited to this 
 If release name contains chart name it will be used as a full name.
 */}}
 {{- define "kube-state-metrics.fullname" -}}
-{{- if $.Values.kubeStateMetrics.fullnameOverride -}}
-{{- $.Values.kubeStateMetrics.fullnameOverride | trunc 63 | trimSuffix "-" -}}
+{{- $k := (index $.Values "kubeStateMetrics" | default dict) -}}
+{{- if $k.fullnameOverride -}}
+{{- $k.fullnameOverride | trunc 63 | trimSuffix "-" -}}
 {{- else -}}
-{{- $name := default "kube-state-metrics" $.Values.kubeStateMetrics.nameOverride -}}
+{{- $name := default "kube-state-metrics" ($k.nameOverride | default "") -}}
 {{- if contains $name .Release.Name -}}
 {{- .Release.Name | trunc 63 | trimSuffix "-" -}}
 {{- else -}}
@@ -28,10 +30,11 @@ If release name contains chart name it will be used as a full name.
 Create the name of the service account to use
 */}}
 {{- define "kube-state-metrics.serviceAccountName" -}}
-{{- if $.Values.kubeStateMetrics.serviceAccount.create -}}
-    {{ default (include "kube-state-metrics.fullname" .) $.Values.kubeStateMetrics.serviceAccount.name }}-sa
+{{- $k := (index $.Values "kubeStateMetrics" | default dict) -}}
+{{- if $k.serviceAccount.create -}}
+    {{ default (include "kube-state-metrics.fullname" .) ($k.serviceAccount.name | default "") }}-sa
 {{- else -}}
-    {{ default "default" $.Values.kubeStateMetrics.serviceAccount.name }}
+    {{ default "default" ($k.serviceAccount.name | default "") }}
 {{- end -}}
 {{- end -}}
 
@@ -39,8 +42,9 @@ Create the name of the service account to use
 Allow the release namespace to be overridden for multi-namespace deployments in combined charts
 */}}
 {{- define "kube-state-metrics.namespace" -}}
-  {{- if $.Values.kubeStateMetrics.namespaceOverride -}}
-    {{- $.Values.kubeStateMetrics.namespaceOverride -}}
+  {{- $k := (index $.Values "kubeStateMetrics" | default dict) -}}
+  {{- if $k.namespaceOverride -}}
+    {{- $k.namespaceOverride -}}
   {{- else -}}
     {{- .Release.Namespace -}}
   {{- end -}}
@@ -65,10 +69,11 @@ app.kubernetes.io/part-of: {{ template "kube-state-metrics.name" . }}
 {{- if .Chart.AppVersion }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 {{- end }}
-{{- if $.Values.kubeStateMetrics.customLabels }}
-{{ tpl (toYaml $.Values.kubeStateMetrics.customLabels) . }}
+{{- $km := (index $.Values "kubeStateMetrics" | default dict) -}}
+{{- if $km.customLabels }}
+{{ tpl (toYaml $km.customLabels) . }}
 {{- end }}
-{{- if $.Values.kubeStateMetrics.releaseLabel }}
+{{- if $km.releaseLabel }}
 {{- end }}
 {{- end }}
 
@@ -76,8 +81,9 @@ app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 Selector labels
 */}}
 {{- define "kube-state-metrics.selectorLabels" }}
-{{- if $.Values.kubeStateMetrics.selectorOverride }}
-{{ toYaml $.Values.kubeStateMetrics.selectorOverride }}
+{{- $km := (index $.Values "kubeStateMetrics" | default dict) -}}
+{{- if $km.selectorOverride }}
+{{ toYaml $km.selectorOverride }}
 {{- else }}
 app.kubernetes.io/name: {{ include "kube-state-metrics.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
@@ -107,7 +113,8 @@ labelValueLengthLimit: {{ . }}
 Formats imagePullSecrets. Input is (dict "Values" $.Values.kubeStateMetrics "imagePullSecrets" .{specific imagePullSecrets})
 */}}
 {{- define "kube-state-metrics.imagePullSecrets" -}}
-{{- range (concat $.Values.kubeStateMetrics.global.imagePullSecrets .imagePullSecrets) }}
+{{- $km := (index $.Values "kubeStateMetrics" | default dict) -}}
+{{- range (concat (($km.global | default dict).imagePullSecrets) .imagePullSecrets) }}
   {{- if eq (typeOf .) "map[string]interface {}" }}
 - {{ toYaml . | trim }}
   {{- else }}
@@ -120,18 +127,19 @@ Formats imagePullSecrets. Input is (dict "Values" $.Values.kubeStateMetrics "ima
 The image to use for kube-state-metrics
 */}}
 {{- define "kube-state-metrics.image" -}}
-{{- if $.Values.kubeStateMetrics.image.sha }}
-{{- if $.Values.kubeStateMetrics.global.imageRegistry }}
-{{- printf "%s/%s:%s@%s" $.Values.kubeStateMetrics.global.imageRegistry $.Values.kubeStateMetrics.image.repository (default (printf "v%s" .Chart.AppVersion) $.Values.kubeStateMetrics.image.tag) $.Values.kubeStateMetrics.image.sha }}
+{{- $km := (index $.Values "kubeStateMetrics" | default dict) -}}
+{{- if $km.image.sha }}
+  {{- if ($km.global | default dict).imageRegistry }}
+{{- printf "%s/%s:%s@%s" ($km.global | default dict).imageRegistry ($km.image.repository | default "") (default (printf "v%s" .Chart.AppVersion) ($km.image.tag | default "")) ($km.image.sha | default "") }}
+  {{- else }}
+{{- printf "%s/%s:%s@%s" ($km.image.registry | default "") ($km.image.repository | default "") (default (printf "v%s" .Chart.AppVersion) ($km.image.tag | default "")) ($km.image.sha | default "") }}
+  {{- end }}
 {{- else }}
-{{- printf "%s/%s:%s@%s" $.Values.kubeStateMetrics.image.registry $.Values.kubeStateMetrics.image.repository (default (printf "v%s" .Chart.AppVersion) $.Values.kubeStateMetrics.image.tag) $.Values.kubeStateMetrics.image.sha }}
-{{- end }}
-{{- else }}
-{{- if $.Values.kubeStateMetrics.global.imageRegistry }}
-{{- printf "%s/%s:%s" $.Values.kubeStateMetrics.global.imageRegistry $.Values.kubeStateMetrics.image.repository (default (printf "v%s" .Chart.AppVersion) $.Values.kubeStateMetrics.image.tag) }}
-{{- else }}
-{{- printf "%s/%s:%s" $.Values.kubeStateMetrics.image.registry $.Values.kubeStateMetrics.image.repository (default (printf "v%s" .Chart.AppVersion) $.Values.kubeStateMetrics.image.tag) }}
-{{- end }}
+  {{- if ($km.global | default dict).imageRegistry }}
+{{- printf "%s/%s:%s" ($km.global | default dict).imageRegistry ($km.image.repository | default "") (default (printf "v%s" .Chart.AppVersion) ($km.image.tag | default "")) }}
+  {{- else }}
+{{- printf "%s/%s:%s" ($km.image.registry | default "") ($km.image.repository | default "") (default (printf "v%s" .Chart.AppVersion) ($km.image.tag | default "")) }}
+  {{- end }}
 {{- end }}
 {{- end }}
 
@@ -139,18 +147,19 @@ The image to use for kube-state-metrics
 The image to use for kubeRBACProxy
 */}}
 {{- define "kubeRBACProxy.image" -}}
-{{- if $.Values.kubeStateMetrics.kubeRBACProxy.image.sha }}
-{{- if $.Values.kubeStateMetrics.global.imageRegistry }}
-{{- printf "%s/%s:%s@%s" $.Values.kubeStateMetrics.global.imageRegistry $.Values.kubeStateMetrics.kubeRBACProxy.image.repository (default (printf "v%s" .Chart.AppVersion) $.Values.kubeStateMetrics.kubeRBACProxy.image.tag) $.Values.kubeStateMetrics.kubeRBACProxy.image.sha }}
+{{- $km := (index $.Values "kubeStateMetrics" | default dict) -}}
+{{- if $km.kubeRBACProxy.image.sha }}
+  {{- if ($km.global | default dict).imageRegistry }}
+{{- printf "%s/%s:%s@%s" ($km.global | default dict).imageRegistry ($km.kubeRBACProxy.image.repository | default "") (default (printf "v%s" .Chart.AppVersion) ($km.kubeRBACProxy.image.tag | default "")) ($km.kubeRBACProxy.image.sha | default "") }}
+  {{- else }}
+{{- printf "%s/%s:%s@%s" ($km.kubeRBACProxy.image.registry | default "") ($km.kubeRBACProxy.image.repository | default "") (default (printf "v%s" .Chart.AppVersion) ($km.kubeRBACProxy.image.tag | default "")) ($km.kubeRBACProxy.image.sha | default "") }}
+  {{- end }}
 {{- else }}
-{{- printf "%s/%s:%s@%s" $.Values.kubeStateMetrics.kubeRBACProxy.image.registry $.Values.kubeStateMetrics.kubeRBACProxy.image.repository (default (printf "v%s" .Chart.AppVersion) $.Values.kubeStateMetrics.kubeRBACProxy.image.tag) $.Values.kubeStateMetrics.kubeRBACProxy.image.sha }}
-{{- end }}
-{{- else }}
-{{- if $.Values.kubeStateMetrics.global.imageRegistry }}
-{{- printf "%s/%s:%s" $.Values.kubeStateMetrics.global.imageRegistry $.Values.kubeStateMetrics.kubeRBACProxy.image.repository (default (printf "v%s" .Chart.AppVersion) $.Values.kubeStateMetrics.kubeRBACProxy.image.tag) }}
-{{- else }}
-{{- printf "%s/%s:%s" $.Values.kubeStateMetrics.kubeRBACProxy.image.registry $.Values.kubeStateMetrics.kubeRBACProxy.image.repository (default (printf "v%s" .Chart.AppVersion) $.Values.kubeStateMetrics.kubeRBACProxy.image.tag) }}
-{{- end }}
+  {{- if ($km.global | default dict).imageRegistry }}
+{{- printf "%s/%s:%s" ($km.global | default dict).imageRegistry ($km.kubeRBACProxy.image.repository | default "") (default (printf "v%s" .Chart.AppVersion) ($km.kubeRBACProxy.image.tag | default "")) }}
+  {{- else }}
+{{- printf "%s/%s:%s" ($km.kubeRBACProxy.image.registry | default "") ($km.kubeRBACProxy.image.repository | default "") (default (printf "v%s" .Chart.AppVersion) ($km.kubeRBACProxy.image.tag | default "")) }}
+  {{- end }}
 {{- end }}
 {{- end }}
 

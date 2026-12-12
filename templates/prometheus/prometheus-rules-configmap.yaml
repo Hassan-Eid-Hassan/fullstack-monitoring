@@ -1,0 +1,624 @@
+﻿apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "prometheus.fullname" . }}-alerting-rules
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "prometheus.labels" . | nindent 4 }}
+data:
+  rules.yaml: |
+    groups:
+    ###########################################################################
+    # Group: kube-apiserver-alerts
+    ###########################################################################
+    - name: kube-apiserver-alerts
+      rules:
+      - alert: APIServerDown
+        expr: up{job="apiserver"} == 0
+        for: 5m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Kubernetes API server is down"
+          description: "The Kubernetes API server on {{ "{{" }} $labels.instance {{ "}}" }} has been unreachable for more than 5 minutes. This indicates a critical failure in the control plane."
+          runbook_url: "https://runbooks.example.com/kubernetes/APIServerDown"
+
+      - alert: APIServerHighLatency
+        expr: histogram_quantile(0.99, sum(rate(apiserver_request_sli_duration_seconds_bucket{job="apiserver",verb=~"LIST|GET"}[5m])) by (le)) > 1
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Kubernetes API server high latency detected"
+          description: "The 99th percentile latency for API server read requests on {{ "{{" }} $labels.instance {{ "}}" }} is {{ "{{" }} $value {{ "}}" }}s, exceeding the 1s threshold."
+          runbook_url: "https://runbooks.example.com/kubernetes/APIServerHighLatency"
+
+      - alert: APIServerHigh5xxErrors
+        expr: sum(rate(apiserver_request_total{job="apiserver",code=~"5.."}[5m])) / sum(rate(apiserver_request_total{job="apiserver"}[5m])) > 0.03
+        for: 10m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Kubernetes API server high 5xx error rate"
+          description: "More than 3% of API server requests are returning 5xx errors on {{ "{{" }} $labels.instance {{ "}}" }}, currently at {{ "{{" }} $value | humanizePercentage {{ "}}" }}."
+          runbook_url: "https://runbooks.example.com/kubernetes/APIServerHigh5xxErrors"
+
+    ###########################################################################
+    # Group: kube-state-alerts
+    ###########################################################################
+    - name: kube-state-alerts
+      rules:
+      - alert: KubeStatefulSetReplicasMismatch
+        expr: kube_statefulset_replicas != kube_statefulset_status_ready_replicas + kube_statefulset_status_replicas_available
+        for: 15m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "StatefulSet replicas mismatch ({{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.statefulset {{ "}}" }})"
+          description: "StatefulSet {{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.statefulset {{ "}}" }} has replicas mismatch. Expected {{ "{{" }} $labels.statefulset {{ "}}" }} to have {{ "{{" }} $value {{ "}}" }} ready replicas."
+          runbook_url: "https://runbooks.example.com/kubernetes/KubeStatefulSetReplicasMismatch"
+
+      - alert: KubeStatefulSetRolloutStuck
+        expr: kube_statefulset_status_condition{condition="RollingUpdateStuck",status="true"} == 1
+        for: 15m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "StatefulSet rollout is stuck ({{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.statefulset {{ "}}" }})"
+          description: "StatefulSet {{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.statefulset {{ "}}" }} rollout is stuck. Not all pods are updated and available."
+          runbook_url: "https://runbooks.example.com/kubernetes/KubeStatefulSetRolloutStuck"
+
+      - alert: KubeDaemonSetRolloutIncomplete
+        expr: kube_daemonset_status_number_ready / kube_daemonset_status_desired_number_scheduled < 1
+        for: 15m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "DaemonSet rollout is incomplete ({{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.daemonset {{ "}}" }})"
+          description: "DaemonSet {{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.daemonset {{ "}}" }} is not rolling out completely. Only {{ "{{" }} $value | humanizePercentage {{ "}}" }} of desired pods are running."
+          runbook_url: "https://runbooks.example.com/kubernetes/KubeDaemonSetRolloutIncomplete"
+
+      - alert: KubeDeploymentReplicasMismatch
+        expr: kube_deployment_spec_replicas != kube_deployment_status_replicas_available
+        for: 15m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Deployment replicas mismatch ({{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.deployment {{ "}}" }})"
+          description: "Deployment {{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.deployment {{ "}}" }} has replicas mismatch. Expected replicas {{ "{{" }} $labels.deployment {{ "}}" }} does not match available replicas."
+          runbook_url: "https://runbooks.example.com/kubernetes/KubeDeploymentReplicasMismatch"
+
+      - alert: KubeDeploymentRolloutStuck
+        expr: kube_deployment_status_condition{condition="Progressing",status="false"} == 1
+        for: 15m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Deployment rollout is stuck ({{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.deployment {{ "}}" }})"
+          description: "Deployment {{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.deployment {{ "}}" }} rollout is stuck. The deployment is not making progress."
+          runbook_url: "https://runbooks.example.com/kubernetes/KubeDeploymentRolloutStuck"
+
+      - alert: KubeJobFailed
+        expr: kube_job_status_failed > 0
+        for: 1h
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Job failed ({{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.job_name {{ "}}" }})"
+          description: "Job {{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.job_name {{ "}}" }} has failed. Failed count: {{ "{{" }} $value {{ "}}" }}."
+          runbook_url: "https://runbooks.example.com/kubernetes/KubeJobFailed"
+
+      - alert: KubeJobNotStarting
+        expr: kube_job_status_active == 0 and kube_job_status_failed == 0 and kube_job_status_succeeded == 0 and time() - kube_job_status_start_time > 3600
+        for: 1h
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Job not starting ({{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.job_name {{ "}}" }})"
+          description: "Job {{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.job_name {{ "}}" }} has not started within 1 hour of its scheduled start time."
+          runbook_url: "https://runbooks.example.com/kubernetes/KubeJobNotStarting"
+
+      - alert: KubeCronJobSuspended
+        expr: kube_cronjob_spec_suspend == 1
+        for: 30m
+        labels:
+          severity: info
+          team: platform
+        annotations:
+          summary: "CronJob suspended ({{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.cronjob {{ "}}" }})"
+          description: "CronJob {{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.cronjob {{ "}}" }} is suspended and will not trigger new job runs."
+          runbook_url: "https://runbooks.example.com/kubernetes/KubeCronJobSuspended"
+
+    ###########################################################################
+    # Group: kube-pod-alerts
+    ###########################################################################
+    - name: kube-pod-alerts
+      rules:
+      - alert: KubePodCrashLooping
+        expr: rate(kube_pod_container_status_restarts_total{job="kube-state-metrics"}[15m]) > 0 and changes(kube_pod_container_status_last_terminated_reason{job="kube-state-metrics"}[1h]) > 0
+        for: 15m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Pod crash looping ({{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.pod {{ "}}" }})"
+          description: "Pod {{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.pod {{ "}}" }} is crash looping. Container {{ "{{" }} $labels.container {{ "}}" }} has restarted multiple times in the last 15 minutes."
+          runbook_url: "https://runbooks.example.com/kubernetes/KubePodCrashLooping"
+
+      - alert: KubePodNotReady
+        expr: kube_pod_status_phase{job="kube-state-metrics",phase=~"Pending|Unknown"} == 1
+        for: 15m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Pod not ready ({{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.pod {{ "}}" }})"
+          description: "Pod {{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.pod {{ "}}" }} has been in {{ "{{" }} $labels.phase {{ "}}" }} state for more than 15 minutes."
+          runbook_url: "https://runbooks.example.com/kubernetes/KubePodNotReady"
+
+      - alert: KubePodNotSchedulable
+        expr: kube_pod_spec_schedulable == 0 and kube_pod_status_phase{phase="Pending"} == 1
+        for: 15m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Pod not schedulable ({{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.pod {{ "}}" }})"
+          description: "Pod {{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.pod {{ "}}" }} is pending and cannot be scheduled. Check node resources and pod constraints."
+          runbook_url: "https://runbooks.example.com/kubernetes/KubePodNotSchedulable"
+
+      - alert: KubePodStartupLatencyHigh
+        expr: histogram_quantile(0.99, sum(rate(kube_pod_startup_duration_seconds_bucket{job="kube-state-metrics"}[5m])) by (le, namespace, pod)) > 120
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Pod startup latency high ({{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.pod {{ "}}" }})"
+          description: "Pod {{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.pod {{ "}}" }} has a 99th percentile startup latency of {{ "{{" }} $value {{ "}}" }}s, exceeding the 120s threshold."
+          runbook_url: "https://runbooks.example.com/kubernetes/KubePodStartupLatencyHigh"
+
+    ###########################################################################
+    # Group: kube-node-alerts
+    ###########################################################################
+    - name: kube-node-alerts
+      rules:
+      - alert: KubeNodeNotReady
+        expr: kube_node_status_condition{job="kube-state-metrics",condition="Ready",status="true"} == 0
+        for: 15m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Node not ready ({{ "{{" }} $labels.node {{ "}}" }})"
+          description: "Node {{ "{{" }} $labels.node {{ "}}" }} has been in NotReady state for more than 15 minutes. Workloads on this node may be impacted."
+          runbook_url: "https://runbooks.example.com/kubernetes/KubeNodeNotReady"
+
+      - alert: KubeNodeUnreachable
+        expr: kube_node_spec_unschedulable == 1 and kube_node_status_condition{condition="Ready",status="true"} == 0
+        for: 5m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Node unreachable ({{ "{{" }} $labels.node {{ "}}" }})"
+          description: "Node {{ "{{" }} $labels.node {{ "}}" }} is unreachable and marked as unschedulable. Check node health and network connectivity."
+          runbook_url: "https://runbooks.example.com/kubernetes/KubeNodeUnreachable"
+
+      - alert: KubeNodeDiskPressure
+        expr: kube_node_status_condition{job="kube-state-metrics",condition="DiskPressure",status="true"} == 1
+        for: 5m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Node disk pressure ({{ "{{" }} $labels.node {{ "}}" }})"
+          description: "Node {{ "{{" }} $labels.node {{ "}}" }} is under disk pressure. This may cause evictions and workload failures."
+          runbook_url: "https://runbooks.example.com/kubernetes/KubeNodeDiskPressure"
+
+      - alert: KubeNodeMemoryPressure
+        expr: kube_node_status_condition{job="kube-state-metrics",condition="MemoryPressure",status="true"} == 1
+        for: 5m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Node memory pressure ({{ "{{" }} $labels.node {{ "}}" }})"
+          description: "Node {{ "{{" }} $labels.node {{ "}}" }} is under memory pressure. This may cause evictions and workload failures."
+          runbook_url: "https://runbooks.example.com/kubernetes/KubeNodeMemoryPressure"
+
+      - alert: KubeNodeNetworkUnavailable
+        expr: kube_node_status_condition{job="kube-state-metrics",condition="NetworkUnavailable",status="true"} == 1
+        for: 5m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Node network unavailable ({{ "{{" }} $labels.node {{ "}}" }})"
+          description: "Node {{ "{{" }} $labels.node {{ "}}" }} reports network is unavailable. Pod networking may be broken."
+          runbook_url: "https://runbooks.example.com/kubernetes/KubeNodeNetworkUnavailable"
+
+      - alert: KubeletTooManyPods
+        expr: kubelet_running_pod_count / kube_node_status_capacity_pods * 100 > 85
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Too many pods on node ({{ "{{" }} $labels.node {{ "}}" }})"
+          description: "Node {{ "{{" }} $labels.node {{ "}}" }} is running {{ "{{" }} $value | humanizePercentage {{ "}}" }} of its maximum pod capacity. Consider scaling out."
+          runbook_url: "https://runbooks.example.com/kubernetes/KubeletTooManyPods"
+
+    ###########################################################################
+    # Group: kube-resource-alerts
+    ###########################################################################
+    - name: kube-resource-alerts
+      rules:
+      - alert: KubeCPUOvercommit
+        expr: sum(namespace_cpu:kube_pod_container_resource_requests:sum) > sum(kube_node_status_allocatable{resource="cpu"})
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Namespace CPU overcommitted"
+          description: "The total CPU requests across all pods in the namespace exceeds the total allocatable CPU on nodes. Requested: {{ "{{" }} $value {{ "}}" }} cores."
+          runbook_url: "https://runbooks.example.com/kubernetes/KubeCPUOvercommit"
+
+      - alert: KubeMemoryOvercommit
+        expr: sum(namespace_memory:kube_pod_container_resource_requests:sum) > sum(kube_node_status_allocatable{resource="memory"})
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Namespace memory overcommitted"
+          description: "The total memory requests across all pods in the namespace exceeds the total allocatable memory on nodes. Requested: {{ "{{" }} $value {{ "}}" }} bytes."
+          runbook_url: "https://runbooks.example.com/kubernetes/KubeMemoryOvercommit"
+
+      - alert: KubeQuotaAlmostFull
+        expr: kube_resourcequota{job="kube-state-metrics",type="Used"} / on(namespace,resource) kube_resourcequota{job="kube-state-metrics",type="Max"} * 100 > 90
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Quota almost full ({{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.resource {{ "}}" }})"
+          description: "Resource quota {{ "{{" }} $labels.resource {{ "}}" }} in namespace {{ "{{" }} $labels.namespace {{ "}}" }} is {{ "{{" }} $value | humanizePercentage {{ "}}" }} utilized, exceeding 90%."
+          runbook_url: "https://runbooks.example.com/kubernetes/KubeQuotaAlmostFull"
+
+      - alert: KubeQuotaExceeded
+        expr: kube_resourcequota{job="kube-state-metrics",type="Used"} / on(namespace,resource) kube_resourcequota{job="kube-state-metrics",type="Max"} * 100 > 100
+        for: 5m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Quota exceeded ({{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.resource {{ "}}" }})"
+          description: "Resource quota {{ "{{" }} $labels.resource {{ "}}" }} in namespace {{ "{{" }} $labels.namespace {{ "}}" }} has exceeded its limit at {{ "{{" }} $value | humanizePercentage {{ "}}" }}."
+          runbook_url: "https://runbooks.example.com/kubernetes/KubeQuotaExceeded"
+
+    ###########################################################################
+    # Group: kube-prometheus-alerts
+    ###########################################################################
+    - name: kube-prometheus-alerts
+      rules:
+      - alert: PrometheusJobNotFound
+        expr: count(count by (job) (up)) == 0
+        for: 5m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Prometheus job not found"
+          description: "Prometheus is not discovering any jobs. No targets are being scraped. Check Prometheus configuration and service discovery."
+          runbook_url: "https://runbooks.example.com/prometheus/PrometheusJobNotFound"
+
+      - alert: PrometheusTargetScrapeFailure
+        expr: up == 0
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Prometheus target scrape failure ({{ "{{" }} $labels.job {{ "}}" }}/{{ "{{" }} $labels.instance {{ "}}" }})"
+          description: "Target {{ "{{" }} $labels.job {{ "}}" }}/{{ "{{" }} $labels.instance {{ "}}" }} has been unreachable for more than 5 minutes."
+          runbook_url: "https://runbooks.example.com/prometheus/PrometheusTargetScrapeFailure"
+
+      - alert: PrometheusRuleFailures
+        expr: increase(prometheus_rule_evaluation_failures_total[5m]) > 0
+        for: 5m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Prometheus rule evaluation failures"
+          description: "Prometheus rule evaluations are failing. {{ "{{" }} $value {{ "}}" }} failures in the last 5 minutes. Check rule syntax and target availability."
+          runbook_url: "https://runbooks.example.com/prometheus/PrometheusRuleFailures"
+
+      - alert: PrometheusNotificationQueueFull
+        expr: alertmanager_notifications_dropped_total > 0 or alertmanager_notifications_failed_total > 0
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Prometheus notification queue full"
+          description: "Alertmanager is dropping or failing to send notifications. {{ "{{" }} $value {{ "}}" }} notifications dropped or failed."
+          runbook_url: "https://runbooks.example.com/prometheus/PrometheusNotificationQueueFull"
+
+    ###########################################################################
+    # Group: kube-etcd-alerts
+    ###########################################################################
+    - name: kube-etcd-alerts
+      rules:
+      - alert: EtcdMemberCommunicationSlow
+        expr: histogram_quantile(0.99, rate(etcd_network_peer_round_trip_time_seconds_bucket{job=~".*etcd.*"}[5m])) > 0.15
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Etcd member communication slow"
+          description: "Etcd member communication to {{ "{{" }} $labels.To {{ "}}" }} on {{ "{{" }} $labels.instance {{ "}}" }} is taking {{ "{{" }} $value {{ "}}" }}s (99th percentile), exceeding 150ms threshold."
+          runbook_url: "https://runbooks.example.com/kubernetes/EtcdMemberCommunicationSlow"
+
+      - alert: EtcdHighNumberOfFailedGrpcRequests
+        expr: 100 * sum(rate(grpc_server_handled_total{job=~".*etcd.*", grpc_code=~"Unknown|FailedPrecondition|ResourceExhausted|Internal|Unavailable|DataLoss|DeadlineExceeded"}[5m])) without (grpc_type, grpc_code) / sum(rate(grpc_server_handled_total{job=~".*etcd.*"}[5m])) without (grpc_type, grpc_code) > 1
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Etcd high number of failed gRPC requests"
+          description: "Etcd cluster {{ "{{" }} $labels.job {{ "}}" }} has {{ "{{" }} $value | humanizePercentage {{ "}}" }} failed gRPC requests on {{ "{{" }} $labels.grpc_method {{ "}}" }} at {{ "{{" }} $labels.instance {{ "}}" }}."
+          runbook_url: "https://runbooks.example.com/kubernetes/EtcdHighNumberOfFailedGrpcRequests"
+
+      - alert: EtcdHighRequestLatency
+        expr: histogram_quantile(0.99, sum(rate(grpc_server_handling_seconds_bucket{job=~".*etcd.*", grpc_method!="Defragment", grpc_type="unary"}[5m])) without(grpc_type)) > 0.15
+        for: 10m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Etcd high request latency"
+          description: "Etcd cluster {{ "{{" }} $labels.job {{ "}}" }} 99th percentile request latency is {{ "{{" }} $value {{ "}}" }}s on {{ "{{" }} $labels.instance {{ "}}" }} for {{ "{{" }} $labels.grpc_method {{ "}}" }}."
+          runbook_url: "https://runbooks.example.com/kubernetes/EtcdHighRequestLatency"
+
+    ###########################################################################
+    # Group: kube-kubelet-alerts
+    ###########################################################################
+    - name: kube-kubelet-alerts
+      rules:
+      - alert: KubeletHighThrottleRate
+        expr: rate(container_cpu_cfs_throttled_seconds_total{job="kubelet", metrics_path="/metrics/cadvisor"}[5m]) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Kubelet high throttle rate ({{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.pod {{ "}}" }})"
+          description: "Container {{ "{{" }} $labels.container {{ "}}" }} in pod {{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.pod {{ "}}" }} is being CPU throttled at a rate of {{ "{{" }} $value {{ "}}" }}s/s."
+          runbook_url: "https://runbooks.example.com/kubernetes/KubeletHighThrottleRate"
+
+      - alert: KubeletPodStartupLatencyHigh
+        expr: histogram_quantile(0.99, sum(rate(kube_pod_startup_duration_seconds_bucket{job="kube-state-metrics"}[5m])) by (le, namespace, pod)) > 120
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Kubelet pod startup latency high ({{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.pod {{ "}}" }})"
+          description: "Pod {{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.pod {{ "}}" }} startup latency 99th percentile is {{ "{{" }} $value {{ "}}" }}s, exceeding 120s threshold."
+          runbook_url: "https://runbooks.example.com/kubernetes/KubeletPodStartupLatencyHigh"
+
+    ###########################################################################
+    # Group: container-alerts
+    ###########################################################################
+    - name: container-alerts
+      rules:
+      - alert: ContainerOOMKilled
+        expr: kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} > 0
+        for: 0m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Container OOM killed ({{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.pod {{ "}}" }}/{{ "{{" }} $labels.container {{ "}}" }})"
+          description: "Container {{ "{{" }} $labels.container {{ "}}" }} in pod {{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.pod {{ "}}" }} was OOM killed. Check memory limits and usage."
+          runbook_url: "https://runbooks.example.com/kubernetes/ContainerOOMKilled"
+
+      - alert: ContainerRestarts
+        expr: rate(kube_pod_container_status_restarts_total[15m]) * 60 * 15 > 3
+        for: 15m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Container restarting frequently ({{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.pod {{ "}}" }}/{{ "{{" }} $labels.container {{ "}}" }})"
+          description: "Container {{ "{{" }} $labels.container {{ "}}" }} in pod {{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.pod {{ "}}" }} has restarted {{ "{{" }} $value | humanize {{ "}}" }} times in the last 15 minutes."
+          runbook_url: "https://runbooks.example.com/kubernetes/ContainerRestarts"
+
+      - alert: ContainerHighCpuUsage
+        expr: sum(rate(container_cpu_usage_seconds_total{job="kubelet", metrics_path="/metrics/cadvisor", image!=""}[5m])) by (namespace, pod, container) * 100 > 80
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Container high CPU usage ({{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.pod {{ "}}" }}/{{ "{{" }} $labels.container {{ "}}" }})"
+          description: "Container {{ "{{" }} $labels.container {{ "}}" }} in pod {{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.pod {{ "}}" }} is using {{ "{{" }} $value | humanize {{ "}}" }}% CPU."
+          runbook_url: "https://runbooks.example.com/kubernetes/ContainerHighCpuUsage"
+
+      - alert: ContainerHighMemoryUsage
+        expr: sum(container_memory_working_set_bytes{job="kubelet", metrics_path="/metrics/cadvisor", image!=""}) by (namespace, pod, container) / sum(container_memory_limit_bytes{job="kubelet", metrics_path="/metrics/cadvisor", image!=""}) by (namespace, pod, container) * 100 > 80
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Container high memory usage ({{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.pod {{ "}}" }}/{{ "{{" }} $labels.container {{ "}}" }})"
+          description: "Container {{ "{{" }} $labels.container {{ "}}" }} in pod {{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.pod {{ "}}" }} is using {{ "{{" }} $value | humanize {{ "}}" }}% of its memory limit."
+          runbook_url: "https://runbooks.example.com/kubernetes/ContainerHighMemoryUsage"
+
+    ###########################################################################
+    # Group: storage-alerts
+    ###########################################################################
+    - name: storage-alerts
+      rules:
+      - alert: PersistentVolumeFault
+        expr: kube_persistentvolume_status_phase{phase=~"Failed|Lost"} > 0
+        for: 5m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "PersistentVolume in bad state ({{ "{{" }} $labels.persistentvolume {{ "}}" }})"
+          description: "PersistentVolume {{ "{{" }} $labels.persistentvolume {{ "}}" }} is in {{ "{{" }} $labels.phase {{ "}}" }} state. Data may be inaccessible."
+          runbook_url: "https://runbooks.example.com/kubernetes/PersistentVolumeFault"
+
+      - alert: PersistentVolumeLowSpace
+        expr: (kubelet_node_volume_available_bytes / kubelet_node_volume_capacity_bytes) * 100 < 10
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "PersistentVolume low on space ({{ "{{" }} $labels.persistentvolume {{ "}}" }})"
+          description: "PersistentVolume {{ "{{" }} $labels.persistentvolume {{ "}}" }} has less than 10% free space remaining. Available: {{ "{{" }} $value | humanizePercentage {{ "}}" }}."
+          runbook_url: "https://runbooks.example.com/kubernetes/PersistentVolumeLowSpace"
+
+      - alert: PersistentVolumeLowInodes
+        expr: (kubelet_node_volume_inodes_free / kubelet_node_volume_inodes) * 100 < 10
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "PersistentVolume low on inodes ({{ "{{" }} $labels.persistentvolume {{ "}}" }})"
+          description: "PersistentVolume {{ "{{" }} $labels.persistentvolume {{ "}}" }} has less than 10% free inodes remaining. Available: {{ "{{" }} $value | humanizePercentage {{ "}}" }}."
+          runbook_url: "https://runbooks.example.com/kubernetes/PersistentVolumeLowInodes"
+
+    ###########################################################################
+    # Group: alertmanager-alerts
+    ###########################################################################
+    - name: alertmanager-alerts
+      rules:
+      - alert: AlertmanagerDown
+        expr: up{job="{{ include "alertmanager.name" . }}"} == 0
+        for: 5m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Alertmanager is down"
+          description: "Alertmanager instance {{ "{{" }} $labels.instance {{ "}}" }} has been unreachable for more than 5 minutes. Alert notifications will not be sent."
+          runbook_url: "https://runbooks.example.com/alerting/AlertmanagerDown"
+
+      - alert: AlertmanagerClusterNotReady
+        expr: alertmanager_cluster_members{job="{{ include "alertmanager.name" . }}"} < on(namespace,service,cluster) group_left count by (namespace,service,cluster) (alertmanager_cluster_members{job="{{ include "alertmanager.name" . }}"})
+        for: 5m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Alertmanager cluster not ready"
+          description: "Alertmanager cluster is not fully formed. Expected {{ "{{" }} $value {{ "}}" }} members but found fewer. Cluster coordination may be impaired."
+          runbook_url: "https://runbooks.example.com/alerting/AlertmanagerClusterNotReady"
+
+      - alert: AlertmanagerConfigInconsistent
+        expr: count by (namespace,service,cluster) (count_values by (namespace,service,cluster) ("config_hash", alertmanager_config_hash{job="{{ include "alertmanager.name" . }}"}) ) != 1
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Alertmanager config inconsistent"
+          description: "Alertmanager instances within the cluster have different configurations. This may cause inconsistent alert routing."
+          runbook_url: "https://runbooks.example.com/alerting/AlertmanagerConfigInconsistent"
+
+    ###########################################################################
+    # Group: filesystem-alerts
+    ###########################################################################
+    - name: filesystem-alerts
+      rules:
+      - alert: FilesystemAlmostOutOfSpace
+        expr: (node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|fuse.lxcfs|overlay"} / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|fuse.lxcfs|overlay"}) * 100 < 10
+        for: 10m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Filesystem almost full ({{ "{{" }} $labels.mountpoint {{ "}}" }})"
+          description: "Filesystem {{ "{{" }} $labels.mountpoint {{ "}}" }} on {{ "{{" }} $labels.instance {{ "}}" }} has less than 10% space remaining. Available: {{ "{{" }} $value | humanizePercentage {{ "}}" }}."
+          runbook_url: "https://runbooks.example.com/kubernetes/FilesystemAlmostOutOfSpace"
+
+      - alert: FilesystemAlmostOutOfInodes
+        expr: (node_filesystem_files_free / node_filesystem_files) * 100 < 10
+        for: 10m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Filesystem almost out of inodes ({{ "{{" }} $labels.mountpoint {{ "}}" }})"
+          description: "Filesystem {{ "{{" }} $labels.mountpoint {{ "}}" }} on {{ "{{" }} $labels.instance {{ "}}" }} has less than 10% inodes remaining. Available: {{ "{{" }} $value | humanizePercentage {{ "}}" }}."
+          runbook_url: "https://runbooks.example.com/kubernetes/FilesystemAlmostOutOfInodes"
+
+    ###########################################################################
+    # Group: node-alerts
+    ###########################################################################
+    - name: node-alerts
+      rules:
+      - alert: NodeHighCpuUtilization
+        expr: 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 80
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Node high CPU utilization ({{ "{{" }} $labels.instance {{ "}}" }})"
+          description: "Node {{ "{{" }} $labels.instance {{ "}}" }} CPU utilization is {{ "{{" }} $value | humanize {{ "}}" }}%, exceeding the 80% threshold."
+          runbook_url: "https://runbooks.example.com/kubernetes/NodeHighCpuUtilization"
+
+      - alert: NodeHighMemoryUtilization
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 80
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Node high memory utilization ({{ "{{" }} $labels.instance {{ "}}" }})"
+          description: "Node {{ "{{" }} $labels.instance {{ "}}" }} memory utilization is {{ "{{" }} $value | humanize {{ "}}" }}%, exceeding the 80% threshold."
+          runbook_url: "https://runbooks.example.com/kubernetes/NodeHighMemoryUtilization"
+
+      - alert: NodeHighNetworkReceive
+        expr: rate(node_network_receive_bytes_total{device!~"lo|veth.*|br-.*|docker.*|pod.*"}[5m]) * 8 > 100e6
+        for: 10m
+        labels:
+          severity: info
+          team: platform
+        annotations:
+          summary: "High network receive on ({{ "{{" }} $labels.instance {{ "}}" }}/{{ "{{" }} $labels.device {{ "}}" }})"
+          description: "Node {{ "{{" }} $labels.instance {{ "}}" }} interface {{ "{{" }} $labels.device {{ "}}" }} is receiving {{ "{{" }} $value | humanize {{ "}}" }}bps, exceeding 100 Mbps."
+          runbook_url: "https://runbooks.example.com/kubernetes/NodeHighNetworkReceive"
+
+      - alert: NodeHighNetworkTransmit
+        expr: rate(node_network_transmit_bytes_total{device!~"lo|veth.*|br-.*|docker.*|pod.*"}[5m]) * 8 > 100e6
+        for: 10m
+        labels:
+          severity: info
+          team: platform
+        annotations:
+          summary: "High network transmit on ({{ "{{" }} $labels.instance {{ "}}" }}/{{ "{{" }} $labels.device {{ "}}" }})"
+          description: "Node {{ "{{" }} $labels.instance {{ "}}" }} interface {{ "{{" }} $labels.device {{ "}}" }} is transmitting {{ "{{" }} $value | humanize {{ "}}" }}bps, exceeding 100 Mbps."
+          runbook_url: "https://runbooks.example.com/kubernetes/NodeHighNetworkTransmit"

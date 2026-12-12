@@ -1,0 +1,22 @@
+{{- if .Values.nodeExporter.enabled -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "nodeExporter.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nodeExporter.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.nodeExporter.service.type }}
+  ports:
+    - port: {{ include "nodeExporter.servicePort" . }}
+      targetPort: metrics
+      protocol: TCP
+      name: metrics
+      {{- if and (eq .Values.nodeExporter.service.type "NodePort") .Values.nodeExporter.service.nodePort }}
+      nodePort: {{ .Values.nodeExporter.service.nodePort }}
+      {{- end }}
+  selector:
+    app.kubernetes.io/name: {{ include "nodeExporter.name" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end }}

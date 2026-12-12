@@ -1,0 +1,139 @@
+{{- if .Values.elasticsearch.enabled -}}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "elasticsearch.master.fullname" . }}
+  labels:
+    {{- include "elasticsearch.labels" . | nindent 4 }}
+    app.kubernetes.io/component: master
+  annotations:
+    helm.sh/hook-weight: "-1"
+spec:
+  serviceName: {{ include "elasticsearch.masterService" . }}
+  replicas: {{ .Values.elasticsearch.master.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "elasticsearch.masterSelectorLabels" . | nindent 6 }}
+  podManagementPolicy: Parallel
+  updateStrategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        {{- include "elasticsearch.masterSelectorLabels" . | nindent 8 }}
+      {{- with .Values.elasticsearch.master.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchExpressions:
+                    - key: app.kubernetes.io/component
+                      operator: In
+                      values:
+                        - master
+                topologyKey: kubernetes.io/hostname
+      {{- with .Values.elasticsearch.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.elasticsearch.podSecurityContext | nindent 8 }}
+      containers:
+        - name: elasticsearch
+          image: "{{ .Values.elasticsearch.image.repository }}:{{ .Values.elasticsearch.image.tag }}"
+          imagePullPolicy: {{ .Values.elasticsearch.image.pullPolicy | default "IfNotPresent" }}
+          ports:
+            - name: http
+              containerPort: 9200
+              protocol: TCP
+            - name: transport
+              containerPort: 9300
+              protocol: TCP
+          env:
+            - name: node.name
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: cluster.name
+              value: {{ .Release.Name }}-elasticsearch
+            - name: discovery.seed_hosts
+              value: "{{ include "elasticsearch.masterService" . }}-0.{{ include "elasticsearch.masterService" . }}.{{ .Release.Namespace }}.svc.cluster.local,{{ include "elasticsearch.masterService" . }}-1.{{ include "elasticsearch.masterService" . }}.{{ .Release.Namespace }}.svc.cluster.local,{{ include "elasticsearch.masterService" . }}-2.{{ include "elasticsearch.masterService" . }}.{{ .Release.Namespace }}.svc.cluster.local"
+            - name: cluster.initial_master_nodes
+              value: "{{ include "elasticsearch.master.fullname" . }}-0,{{ include "elasticsearch.master.fullname" . }}-1,{{ include "elasticsearch.master.fullname" . }}-2"
+            - name: network.host
+              value: "0.0.0.0"
+            - name: node.roles
+              value: "master"
+            - name: ES_JAVA_OPTS
+              value: "{{ .Values.elasticsearch.master.jvmOptions }}"
+            - name: xpack.security.enabled
+              value: "false"
+            - name: xpack.security.http.ssl.enabled
+              value: "false"
+            - name: xpack.security.transport.ssl.enabled
+              value: "false"
+          resources:
+            {{- toYaml .Values.elasticsearch.master.resources | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /_cluster/health?local=true
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 5
+          readinessProbe:
+            httpGet:
+              path: /_cluster/health?local=true
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 3
+          securityContext:
+            {{- toYaml .Values.elasticsearch.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - name: elasticsearch-config
+              mountPath: /usr/share/elasticsearch/config/elasticsearch.yml
+              subPath: elasticsearch.yml
+              readOnly: true
+            - name: jvm-options
+              mountPath: /usr/share/elasticsearch/config/jvm.options
+              subPath: jvm.options
+              readOnly: true
+            - name: elasticsearch-data
+              mountPath: /usr/share/elasticsearch/data
+      volumes:
+        - name: elasticsearch-config
+          configMap:
+            name: {{ include "elasticsearch.fullname" . }}-config
+        - name: jvm-options
+          configMap:
+            name: {{ include "elasticsearch.fullname" . }}-config
+  {{- if .Values.elasticsearch.master.storage.enabled }}
+  volumeClaimTemplates:
+    - metadata:
+        name: elasticsearch-data
+        labels:
+          {{- include "elasticsearch.masterSelectorLabels" . | nindent 10 }}
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        {{- if .Values.elasticsearch.master.storage.storageClassName }}
+        storageClassName: {{ .Values.elasticsearch.master.storage.storageClassName | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.elasticsearch.master.storage.size | quote }}
+  {{- else }}
+      volumes:
+        - name: elasticsearch-data
+          emptyDir: {}
+  {{- end }}
+{{- end }}

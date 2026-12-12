@@ -1,0 +1,113 @@
+{{- if .Values.kibana.enabled -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "kibana.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kibana.labels" . | nindent 4 }}
+    app.kubernetes.io/component: kibana
+spec:
+  {{- with .Values.kibana.autoscaling.enabled }}
+  {{- if . }}
+  replicas: {{ $.Values.kibana.autoscaling.minReplicas }}
+  {{- else }}
+  replicas: {{ .Values.kibana.replicaCount }}
+  {{- end }}
+  {{- else }}
+  replicas: {{ .Values.kibana.replicaCount }}
+  {{- end }}
+  revisionHistoryLimit: {{ .Values.kibana.revisionHistoryLimit | default 10 }}
+  strategy:
+    type: {{ .Values.kibana.strategyType | default "RollingUpdate" }}
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- include "kibana.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: kibana
+  template:
+    metadata:
+      labels:
+        {{- include "kibana.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: kibana
+      {{- with .Values.kibana.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- with .Values.kibana.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.kibana.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      {{- with .Values.kibana.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: kibana
+          image: "{{ .Values.kibana.image }}:{{ .Values.kibana.imageTag }}"
+          imagePullPolicy: {{ .Values.kibana.imagePullPolicy | default "IfNotPresent" }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.kibana.service.port | default 5601 }}
+              protocol: TCP
+          env:
+            - name: ELASTICSEARCH_HOSTS
+              value: http://{{ include "elasticsearch.fullname" . }}:9200
+            - name: SERVER_NAME
+              value: kibana
+            - name: XPACK_SECURITY_ENABLED
+              value: {{ .Values.kibana.securityEnabled | default "false" | quote }}
+            {{- with .Values.kibana.extraEnvs }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.kibana.livenessProbe }}
+          livenessProbe:
+            httpGet:
+              path: {{ .path | default "/app/kibana" }}
+              port: {{ .port | default 5601 }}
+            initialDelaySeconds: {{ .initialDelaySeconds | default 30 }}
+            periodSeconds: {{ .periodSeconds | default 10 }}
+            timeoutSeconds: {{ .timeoutSeconds | default 5 }}
+            failureThreshold: {{ .failureThreshold | default 3 }}
+          {{- end }}
+          {{- with .Values.kibana.readinessProbe }}
+          readinessProbe:
+            httpGet:
+              path: {{ .path | default "/app/kibana" }}
+              port: {{ .port | default 5601 }}
+            initialDelaySeconds: {{ .initialDelaySeconds | default 5 }}
+            periodSeconds: {{ .periodSeconds | default 10 }}
+            timeoutSeconds: {{ .timeoutSeconds | default 3 }}
+            failureThreshold: {{ .failureThreshold | default 3 }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.kibana.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.kibana.containerSecurityContext | nindent 12 }}
+          {{- with .Values.kibana.volumeMounts }}
+          volumeMounts:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with .Values.kibana.volumes }}
+      volumes:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.kibana.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.kibana.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.kibana.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

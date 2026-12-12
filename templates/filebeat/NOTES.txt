@@ -1,0 +1,21 @@
+Filebeat has been deployed as a DaemonSet in namespace {{ .Release.Namespace }}.
+
+{{- if .Values.filebeat.enabled }}
+Filebeat is collecting logs from all nodes in your cluster and shipping them to Elasticsearch.
+
+To verify the deployment:
+
+  # Check Filebeat DaemonSet pods
+  kubectl get pods -n {{ .Release.Namespace }} -l app.kubernetes.io/component=filebeat
+
+  # View Filebeat logs
+  kubectl logs -n {{ .Release.Namespace }} -l app.kubernetes.io/component=filebeat -f
+
+  # Check Elasticsearch indices
+  kubectl exec -n {{ .Release.Namespace }} -it $(kubectl get pod -n {{ .Release.Namespace }} -l app.kubernetes.io/name=elasticsearch-master -o jsonpath='{.items[0].metadata.name}') -- curl -s http://elasticsearch-master:9200/_cat/indices?v
+
+{{- if .Values.filebeat.prometheusEnabled }}
+Filebeat Prometheus metrics are available at http://<node-ip>:5066/metrics
+{{- end }}
+
+{{- end }}

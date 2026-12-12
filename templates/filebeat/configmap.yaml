@@ -1,0 +1,86 @@
+{{- if .Values.filebeat.enabled -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "filebeat.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "filebeat.labels" . | nindent 4 }}
+    app.kubernetes.io/component: filebeat
+data:
+  filebeat.yml: |
+    filebeat.autodiscover:
+      providers:
+        - type: kubernetes
+          hints.enabled: {{ .Values.filebeat.hintsConfig.enabled | default true }}
+          hints.default_config:
+            type: container
+            paths:
+              - /var/log/containers/*${data.kubernetes.container.id}.log
+            multiline.pattern: '^\s'
+            multiline.match: after
+            multiline.negate: false
+            processors:
+              - add_container_metadata:
+                  in_cluster: true
+          templates:
+            {{- if .Values.filebeat.kubernetesTemplates }}
+            {{- toYaml .Values.filebeat.kubernetesTemplates | nindent 12 }}
+            {{- end }}
+
+    filebeat.config:
+      modules:
+        path: ${path.config}/modules.d/*.yml
+        reload.enabled: false
+
+    processors:
+      - add_cloud_metadata: ~
+      - add_docker_metadata: ~
+      - add_kubernetes_metadata:
+          in_cluster: true
+          connection:
+            tls_verify: false
+          host: ${NODE_NAME}
+          indexers:
+            host: ${NODE_IP}
+
+    logging.level: {{ .Values.filebeat.logging.level | default "info" }}
+    logging.metrics.enabled: {{ .Values.filebeat.logging.metrics.enabled | default false }}
+
+    output.elasticsearch:
+      hosts: {{ .Values.filebeat.elasticsearchHost | default "http://elasticsearch-master:9200" | quote }}
+      {{- if .Values.filebeat.elasticsearchEnabled }}
+      indices:
+        - index: "filebeat-%{[agent.version]}-%{+yyyy.MM.dd}"
+          when.has_fields:
+            - "kubernetes.namespace"
+      {{- end }}
+      {{- with .Values.filebeat.elasticsearchUsername }}
+      username: {{ . | quote }}
+      {{- end }}
+      {{- with .Values.filebeat.elasticsearchPassword }}
+      password: {{ . | quote }}
+      {{- end }}
+      {{- with .Values.filebeat.elasticsearchProxyUrl }}
+      proxy_url: {{ . | quote }}
+      {{- end }}
+      {{- if .Values.filebeat.elasticsearchTLSEnabled }}
+      ssl.enabled: true
+      {{- with .Values.filebeat.elasticsearchTLSCA }}
+      ssl.certificate_authorities:
+        - {{ . }}
+      {{- end }}
+      {{- end }}
+      pipeline: filebeat-%{[agent.version]}-set-pipeline
+      indices:
+        - index: "filebeat-%{[agent.version]}-%{+yyyy.MM.dd}"
+
+    {{- if .Values.filebeat.prometheusEnabled }}
+    # Prometheus metrics endpoint
+    prometheus:
+      enabled: true
+      address: :5066
+      metrics:
+        path: /metrics
+    {{- end }}
+{{- end }}

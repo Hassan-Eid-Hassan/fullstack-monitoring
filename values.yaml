@@ -1,948 +1,582 @@
-# Default values for GPA.
-# This is a YAML-formatted file.
-# Declare variables to be passed into your templates.
+# =============================================================================
+# GPA Stack - Kubernetes Monitoring Helm Chart
+# Comprehensive monitoring stack with Prometheus, Alertmanager, Grafana,
+# Elasticsearch, Filebeat, Kibana, kube-state-metrics, node-exporter, and
+# prometheus-msteams.
+# =============================================================================
 
-# Default values for Prometheus.
+# -----------------------------------------------------------------------------
+# Global settings shared across all components
+# -----------------------------------------------------------------------------
+global:
+  imagePullSecrets: []
+  namespace: ""
+  commonLabels: {}
+  commonAnnotations: {}
+
+# -----------------------------------------------------------------------------
+# Network Policy - Restrict traffic between components
+# -----------------------------------------------------------------------------
+networkPolicy:
+  enabled: false
+
+# -----------------------------------------------------------------------------
+# Prometheus - Metrics collection and storage
+# -----------------------------------------------------------------------------
 prometheus:
-  # This will set the replicaset count more information can be found here: https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/
-  replicaCount: 1
+  enabled: true
 
-  # This sets the container image more information can be found here: https://kubernetes.io/docs/concepts/containers/images/
   image:
     repository: prom/prometheus
-    # This sets the pull policy for images.
+    tag: v2.51.0
     pullPolicy: IfNotPresent
-    # Overrides the image tag whose default is the chart appVersion.
-    tag: latest
 
-  # This is for the secretes for pulling an image from a private repository more information can be found here: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
-  imagePullSecrets: []
-  # This is to override the chart name.
-  nameOverride: ""
-  fullnameOverride: ""
+  replicaCount: 1
 
-  #This section builds out the service account more information can be found here: https://kubernetes.io/docs/concepts/security/service-accounts/
   serviceAccount:
-    # Specifies whether a service account should be created
     create: true
-    # Automatically mount a ServiceAccount's API credentials?
-    automount: true
-    # Annotations to add to the service account
+    automountServiceAccountToken: true
     annotations: {}
-    # The name of the service account to use.
-    # If not set and create is true, a name is generated using the fullname template
     name: ""
 
-  clusterRoleBinding:
-    # Specifies whether a ClusterRoleBinding should be created
-    create: true
+  podSecurityContext:
+    fsGroup: 1000
+    runAsNonRoot: true
+    runAsUser: 65534
 
-  clusterRole:
-    # Specifies whether a ClusterRole should be created
-    create: true
-  
-  podName: prometheus
-  podPort: 9090
-  portName: http
-  portProtocol: TCP
-  # This is for setting Kubernetes Annotations to a Pod.
-  # For more information checkout: https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/ 
-  podAnnotations: {}
-  # This is for setting Kubernetes Labels to a Pod.
-  # For more information checkout: https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/
-  podLabels: {}
+  securityContext:
+    capabilities:
+      drop:
+        - ALL
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    runAsUser: 65534
 
-  podSecurityContext: {}
-    # fsGroup: 2000
-
-  securityContext: {}
-    # capabilities:
-    #   drop:
-    #   - ALL
-    # readOnlyRootFilesystem: true
-    # runAsNonRoot: true
-    # runAsUser: 1000
-
-  # This is for setting up a service more information can be found here: https://kubernetes.io/docs/concepts/services-networking/service/
   service:
-    # This sets the service type more information can be found here: https://kubernetes.io/docs/concepts/services-networking/service/#publishing-services-service-types
-    type: NodePort
-    # This sets the ports more information can be found here: https://kubernetes.io/docs/concepts/services-networking/service/#field-spec-ports
+    type: ClusterIP
     port: 9090
+    targetPort: 9090
+    nodePort: null
+    annotations: {}
 
-  # This block is for setting up the ingress for more information can be found here: https://kubernetes.io/docs/concepts/services-networking/ingress/
+    ## Optional NodePort exposure
+    ## Uncomment the following to enable NodePort instead of ClusterIP
+    # type: NodePort
+    # nodePort: 30090
+
   ingress:
     enabled: false
     className: ""
     annotations: {}
-      # kubernetes.io/ingress.class: nginx
-      # kubernetes.io/tls-acme: "true"
     hosts:
-      - host: chart-example.local
+      - host: prometheus.local
         paths:
           - path: /
             pathType: Prefix
     tls: []
-    #  - secretName: chart-example-tls
-    #    hosts:
-    #      - chart-example.local
 
-  resources: {}
-    # We usually recommend not to specify default resources and to leave this as a conscious
-    # choice for the user. This also increases chances charts run on environments with little
-    # resources, such as Minikube. If you do want to specify resources, uncomment the following
-    # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-    # limits:
-    #   cpu: 100m
-    #   memory: 128Mi
-    # requests:
-    #   cpu: 100m
-    #   memory: 128Mi
+  resources:
+    limits:
+      cpu: 1000m
+      memory: 2Gi
+    requests:
+      cpu: 500m
+      memory: 1Gi
 
-  # This is to setup the liveness and readiness probes more information can be found here: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
   livenessProbe:
     httpGet:
-      path: /
-      port: http
+      path: /-/healthy
+      port: 9090
+    initialDelaySeconds: 30
+    timeoutSeconds: 10
+    periodSeconds: 10
+    failureThreshold: 3
+
   readinessProbe:
     httpGet:
-      path: /
-      port: http
+      path: /-/ready
+      port: 9090
+    initialDelaySeconds: 5
+    timeoutSeconds: 3
+    periodSeconds: 10
+    failureThreshold: 3
 
-  #This section is for setting up autoscaling more information can be found here: https://kubernetes.io/docs/concepts/workloads/autoscaling/
+  scrapeInterval: 15s
+  evaluationInterval: 15s
+  retention: 30d
+  retentionSize: "50GB"
+
+  storage:
+    enabled: true
+    size: 50Gi
+    storageClassName: ""
+    mountPath: /prometheus
+    subPath: ""
+
+  serviceMonitor:
+    enabled: true
+    interval: 15s
+    scrapeTimeout: 10s
+    additionalLabels: {}
+    metricRelabelings: []
+    relabelings: []
+
+  podAnnotations: {}
+  podLabels: {}
+
+  additionalScrapeConfigs: []
+
+  clusterRole:
+    create: true
+
+  clusterRoleBinding:
+    create: true
+
+  autoscaling:
+    enabled: false
+    minReplicas: 1
+    maxReplicas: 5
+    targetCPUUtilizationPercentage: 80
+    targetMemoryUtilizationPercentage: 80
+
+# -----------------------------------------------------------------------------
+# Alertmanager - Alert routing and notification dispatch
+# -----------------------------------------------------------------------------
+alertmanager:
+  enabled: true
+
+  image:
+    repository: prom/alertmanager
+    tag: v0.27.0
+    pullPolicy: IfNotPresent
+
+  replicaCount: 1
+
+  serviceAccount:
+    create: true
+    automountServiceAccountToken: true
+    annotations: {}
+    name: ""
+
+  podSecurityContext:
+    fsGroup: 1000
+    runAsNonRoot: true
+    runAsUser: 65534
+
+  securityContext:
+    capabilities:
+      drop:
+        - ALL
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    runAsUser: 65534
+
+  service:
+    type: ClusterIP
+    port: 9093
+    targetPort: 9093
+    nodePort: null
+    annotations: {}
+
+  ingress:
+    enabled: false
+    className: ""
+    annotations: {}
+    hosts:
+      - host: alertmanager.local
+        paths:
+          - path: /
+            pathType: Prefix
+    tls: []
+
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 250m
+      memory: 256Mi
+
+  livenessProbe:
+    httpGet:
+      path: /-/healthy
+      port: 9093
+    initialDelaySeconds: 30
+    timeoutSeconds: 10
+    periodSeconds: 10
+    failureThreshold: 3
+
+  readinessProbe:
+    httpGet:
+      path: /-/ready
+      port: 9093
+    initialDelaySeconds: 5
+    timeoutSeconds: 3
+    periodSeconds: 10
+    failureThreshold: 3
+
+  storage:
+    enabled: true
+    size: 10Gi
+    storageClassName: ""
+    mountPath: /alertmanager
+    subPath: ""
+
+  alertmanagerConfig:
+    global:
+      resolveTimeout: 5m
+    route:
+      groupBy:
+        - namespace
+        - alertname
+      groupWait: 30s
+      groupInterval: 5m
+      repeatInterval: 4h
+      receiver: null
+      routes:
+        - matchers:
+            - severity = critical
+          receiver: msteams
+          groupWait: 10s
+          groupInterval: 5m
+          repeatInterval: 1h
+        - matchers:
+            - severity = warning
+          receiver: msteams
+          groupWait: 30s
+          groupInterval: 5m
+          repeatInterval: 4h
+        - matchers:
+            - severity = info
+          receiver: null
+    receivers:
+      - name: msteams
+        webhook_urls:
+          - ""
+      - name: null
+
   autoscaling:
     enabled: false
     minReplicas: 1
     maxReplicas: 3
     targetCPUUtilizationPercentage: 80
-    # targetMemoryUtilizationPercentage: 80
+    targetMemoryUtilizationPercentage: 80
 
-  # Additional volumes on the output Deployment definition.
-  volumes:
-    - name: prometheus-storage-volume
-      emptyDir: {}
+  podAnnotations: {}
+  podLabels: {}
 
-  # Additional volumeMounts on the output Deployment definition.
-  volumeMounts:
-    - name: prometheus-storage-volume
-      mountPath: /prometheus/
+  clusterRole:
+    create: true
 
-# Default values for Grafana.
+  clusterRoleBinding:
+    create: true
+
+# -----------------------------------------------------------------------------
+# Grafana - Visualization and dashboarding
+# -----------------------------------------------------------------------------
 grafana:
+  enabled: true
 
-  ## ForceDeployDatasources Create datasource configmap even if grafana deployment has been disabled
-  ##
-  forceDeployDatasources: false
+  image:
+    repository: grafana/grafana
+    tag: 11.1.0
+    pullPolicy: IfNotPresent
 
-  ## Deploy default dashboards
-  ##
+  replicaCount: 1
+
+  adminUser: admin
+  adminPassword: ""
+
+  adminPasswordSecret: ""
+  adminPasswordSecretKey: ""
+
+  serviceAccount:
+    create: true
+    automountServiceAccountToken: true
+    annotations: {}
+    name: ""
+
+  podSecurityContext:
+    fsGroup: 472
+    runAsNonRoot: true
+    runAsUser: 472
+
+  securityContext:
+    capabilities:
+      drop:
+        - ALL
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    runAsUser: 472
+
+  service:
+    type: ClusterIP
+    port: 3000
+    targetPort: 3000
+    nodePort: null
+    annotations: {}
+
+  ingress:
+    enabled: false
+    className: ""
+    annotations: {}
+    hosts:
+      - host: grafana.local
+        paths:
+          - path: /
+            pathType: Prefix
+    tls: []
+
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 250m
+      memory: 256Mi
+
+  livenessProbe:
+    httpGet:
+      path: /api/health
+      port: 3000
+    initialDelaySeconds: 60
+    timeoutSeconds: 5
+    periodSeconds: 30
+    failureThreshold: 10
+
+  readinessProbe:
+    httpGet:
+      path: /api/health
+      port: 3000
+    initialDelaySeconds: 10
+    timeoutSeconds: 3
+    periodSeconds: 10
+    failureThreshold: 3
+
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClassName: ""
+    mountPath: /var/lib/grafana
+    subPath: ""
+
   defaultDashboardsEnabled: true
-
-  ## Timezone for the default dashboards
-  ## Other options are: browser or a specific timezone, i.e. Europe/Luxembourg
-  ##
   defaultDashboardsTimezone: utc
-
-  ## Editable flag for the default dashboards
-  ##
   defaultDashboardsEditable: true
+
+  autoscaling:
+    enabled: false
+    minReplicas: 1
+    maxReplicas: 3
+    targetCPUUtilizationPercentage: 80
+    targetMemoryUtilizationPercentage: 80
+
+  datasources:
+    datasources.yaml:
+      apiVersion: 1
+      datasources:
+        - name: Prometheus
+          type: prometheus
+          access: proxy
+          url: http://{{ include "fullstack-monitoring.prometheus.fullname" . }}:{{ .Values.prometheus.service.port }}
+          isDefault: true
+          editable: true
+          jsonData:
+            timeInterval: "15s"
+            httpMethod: POST
+        - name: Alertmanager
+          type: alertmanager
+          access: proxy
+          url: http://{{ include "fullstack-monitoring.alertmanager.fullname" . }}:{{ .Values.alertmanager.service.port }}
+          editable: true
+          jsonData:
+            implementation: prometheus
+
+  dashboardProviders:
+    dashboardproviders.yaml:
+      apiVersion: 1
+      providers:
+        - name: default
+          orgId: 1
+          folder: ""
+          type: file
+          disableDeletion: false
+          editable: true
+          options:
+            path: /var/lib/grafana/dashboards/default
+            foldersFromFilesStructure: false
+
+  podAnnotations: {}
+  podLabels: {}
 
   dashboards:
     enabled: true
     label: grafana_dashboard
     labelValue: "1"
-    # Allow discovery in all namespaces for dashboards
-    searchNamespace: ALL
-
-    # Support for new table panels, when enabled grafana auto migrates the old table panels to newer table panels
-    enableNewTablePanelSyntax: false
-
-    ## Annotations for Grafana dashboard configmaps
-    ##
     annotations: {}
     multicluster:
       global:
         enabled: false
       etcd:
         enabled: false
-    provider:
-      allowUiUpdates: false
-
+      json:
+        enabled: false
     windowsMonitoring:
-      ## Windows-specific dashboards (job name must be 'windows-exporter')
-      enabled: false
-  datasources:
-    enabled: true
-    defaultDatasourceEnabled: true
-    isDefaultDatasource: true
-
-    name: Prometheus
-    uid: prometheus
-
-    ## URL of prometheus datasource
-    ##
-    # url: http://prometheus-stack-prometheus:9090/
-
-    ## Prometheus request timeout in seconds
-    # timeout: 30
-
-    # If not defined, will use prometheus.prometheusSpec.scrapeInterval or its default
-    # defaultDatasourceScrapeInterval: 15s
-
-    ## Annotations for Grafana datasource configmaps
-    ##
-    annotations: {}
-
-    ## Set method for HTTP to send query to datasource
-    httpMethod: POST
-
-    label: grafana_datasource
-    labelValue: "1"
-
-    ## Field with internal link pointing to existing data source in Grafana.
-    ## Can be provisioned via additionalDataSources
-    exemplarTraceIdDestinations: {}
-      # datasourceUid: Jaeger
-      # traceIdLabelName: trace_id
-    alertmanager:
       enabled: true
-      name: Alertmanager
-      uid: alertmanager
-      handleGrafanaManagedAlerts: false
-      implementation: prometheus
+    searchNamespace: ALL
 
-  additionalDataSources: []
-  # - name: prometheus-sample
-  #   access: proxy
-  #   basicAuth: true
-  #   secureJsonData:
-  #       basicAuthPassword: pass
-  #   basicAuthUser: daco
-  #   editable: false
-  #   jsonData:
-  #       tlsSkipVerify: true
-  #   orgId: 1
-  #   type: prometheus
-  #   url: https://{{ printf "%s-prometheus.svc" .Release.Name }}:9090
-  #   version: 1
+  clusterRole:
+    create: true
 
-  deleteDatasources: []
-  # - name: example-datasource
-  #   orgId: 1
+  clusterRoleBinding:
+    create: true
 
-  # Flag to mark provisioned data sources for deletion if they are no longer configured.
-  # It takes no effect if data sources are already listed in the deleteDatasources section.
-  # ref: https://grafana.com/docs/grafana/latest/administration/provisioning/#example-data-source-config-file
-  prune: false
+# -----------------------------------------------------------------------------
+# Node Exporter - Host-level metrics collector
+# -----------------------------------------------------------------------------
+nodeExporter:
+  enabled: true
 
-  # This will set the replicaset count more information can be found here: https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/
-  replicaCount: 1
-
-  # This sets the container image more information can be found here: https://kubernetes.io/docs/concepts/containers/images/
   image:
-    repository: grafana/grafana
-    # This sets the pull policy for images.
+    repository: prom/node-exporter
+    tag: v1.8.0
     pullPolicy: IfNotPresent
-    # Overrides the image tag whose default is the chart appVersion.
-    tag: latest
 
-  # This is for the secretes for pulling an image from a private repository more information can be found here: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
-  imagePullSecrets: []
-  # This is to override the chart name.
-  nameOverride: ""
-  fullnameOverride: ""
-  
-  podName: grafana
-  podPort: 3000
-  portName: http
-  portProtocol: TCP
-  
-  # This is for setting Kubernetes Annotations to a Pod.
-  # For more information checkout: https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/ 
-  podAnnotations: {}
-  # This is for setting Kubernetes Labels to a Pod.
-  # For more information checkout: https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/
-  podLabels: {}
+  serviceAccount:
+    create: true
+    automountServiceAccountToken: true
+    annotations: {}
+    name: ""
 
-  podSecurityContext: {}
-    # fsGroup: 2000
+  podSecurityContext:
+    fsGroup: 65534
+    runAsNonRoot: true
+    runAsUser: 65534
 
   securityContext:
     capabilities:
+      add:
+        - SYS_TIME
       drop:
-      - ALL
-    allowPrivilegeEscalation: false
+        - ALL
     runAsNonRoot: true
-    runAsUser: 472
-    # runAsGroup: 472
-    # fsGroup: 472
-    # readOnlyRootFilesystem: true
-
-  # This is for setting up a service more information can be found here: https://kubernetes.io/docs/concepts/services-networking/service/
-  service:
-    # This sets the service type more information can be found here: https://kubernetes.io/docs/concepts/services-networking/service/#publishing-services-service-types
-    type: NodePort
-    # This sets the ports more information can be found here: https://kubernetes.io/docs/concepts/services-networking/service/#field-spec-ports
-    port: 3000
-
-  # This block is for setting up the ingress for more information can be found here: https://kubernetes.io/docs/concepts/services-networking/ingress/
-  ingress:
-    enabled: false
-    className: ""
-    annotations: {}
-      # kubernetes.io/ingress.class: nginx
-      # kubernetes.io/tls-acme: "true"
-    hosts:
-      - host: chart-example.local
-        paths:
-          - path: /
-            pathType: Prefix
-    tls: []
-    #  - secretName: chart-example-tls
-    #    hosts:
-    #      - chart-example.local
-
-  resources:
-    # We usually recommend not to specify default resources and to leave this as a conscious
-    # choice for the user. This also increases chances charts run on environments with little
-    # resources, such as Minikube. If you do want to specify resources, uncomment the following
-    # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-    limits:
-      cpu: 500m
-      memory: 512Mi
-    requests:
-      cpu: 250m
-      memory: 256Mi
-
-  # This is to setup the liveness and readiness probes more information can be found here: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
-  livenessProbe:
-    failureThreshold: 10
-    httpGet:
-      path: /api/health
-      port: 3000
-      scheme: HTTP
-    initialDelaySeconds: 60
-    periodSeconds: 10
-    successThreshold: 1
-    timeoutSeconds: 30
-  readinessProbe:
-    failureThreshold: 3
-    httpGet:
-      path: /api/health
-      port: 3000
-      scheme: HTTP
-    periodSeconds: 10
-    successThreshold: 1
-    timeoutSeconds: 1
-
-  #This section is for setting up autoscaling more information can be found here: https://kubernetes.io/docs/concepts/workloads/autoscaling/
-  autoscaling:
-    enabled: false
-    minReplicas: 1
-    maxReplicas: 3
-    targetCPUUtilizationPercentage: 80
-    # targetMemoryUtilizationPercentage: 80
-
-  secrets:
-    username: "admin"
-    password: "admin"
-
-  clusterRoleBinding:
-    # Specifies whether a ClusterRoleBinding should be created
-    create: true
-
-  clusterRole:
-    # Specifies whether a ClusterRole should be created
-    create: true
-
-  #This section builds out the service account more information can be found here: https://kubernetes.io/docs/concepts/security/service-accounts/
-  serviceAccount:
-    # Specifies whether a service account should be created
-    create: true
-    # Automatically mount a ServiceAccount's API credentials?
-    automount: true
-    # Annotations to add to the service account
-    annotations: {}
-    # The name of the service account to use.
-    # If not set and create is true, a name is generated using the fullname template
-    name: ""
-
-  # Additional volumes on the output Deployment definition.
-  volumes:
-    - emptyDir: {}
-      name: storage
-    - emptyDir: {}
-      name: sc-dashboard-volume
-    - emptyDir: {}
-      name: sc-datasources-volume
-
-  # Additional volumeMounts on the output Deployment definition.
-  volumeMounts:
-    - mountPath: /var/lib/grafana
-      name: storage
-    - mountPath: /tmp/dashboards
-      name: sc-dashboard-volume
-    - mountPath: /etc/grafana/provisioning/datasources
-      name: sc-datasources-volume
-
-# Default values for Alertmanager.
-alertmanager:
-  # This will set the replicaset count more information can be found here: https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/
-  replicaCount: 1
-
-  # This sets the container image more information can be found here: https://kubernetes.io/docs/concepts/containers/images/
-  image:
-    repository: prom/alertmanager
-    # This sets the pull policy for images.
-    pullPolicy: IfNotPresent
-    # Overrides the image tag whose default is the chart appVersion.
-    tag: latest
-
-  # This is for the secretes for pulling an image from a private repository more information can be found here: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
-  imagePullSecrets: []
-  # This is to override the chart name.
-  nameOverride: ""
-  fullnameOverride: ""
-  
-  podName: alertmanager
-  podPort: 9093
-  portName: http
-  portProtocol: TCP
-  
-  # This is for setting Kubernetes Annotations to a Pod.
-  # For more information checkout: https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/ 
-  podAnnotations: {}
-  # This is for setting Kubernetes Labels to a Pod.
-  # For more information checkout: https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/
-  podLabels: {}
-
-  podSecurityContext: {}
-    # fsGroup: 2000
-
-  securityContext: {}
-    # capabilities:
-    #   drop:
-    #   - ALL
-    # readOnlyRootFilesystem: true
-    # runAsNonRoot: true
-    # runAsUser: 1000
-
-  # This is for setting up a service more information can be found here: https://kubernetes.io/docs/concepts/services-networking/service/
-  service:
-    # This sets the service type more information can be found here: https://kubernetes.io/docs/concepts/services-networking/service/#publishing-services-service-types
-    type: NodePort
-    # This sets the ports more information can be found here: https://kubernetes.io/docs/concepts/services-networking/service/#field-spec-ports
-    port: 9093
-
-  # This block is for setting up the ingress for more information can be found here: https://kubernetes.io/docs/concepts/services-networking/ingress/
-  ingress:
-    enabled: false
-    className: ""
-    annotations: {}
-      # kubernetes.io/ingress.class: nginx
-      # kubernetes.io/tls-acme: "true"
-    hosts:
-      - host: chart-example.local
-        paths:
-          - path: /
-            pathType: Prefix
-    tls: []
-    #  - secretName: chart-example-tls
-    #    hosts:
-    #      - chart-example.local
-
-  resources:
-    # We usually recommend not to specify default resources and to leave this as a conscious
-    # choice for the user. This also increases chances charts run on environments with little
-    # resources, such as Minikube. If you do want to specify resources, uncomment the following
-    # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-    limits:
-      cpu: 500m
-      memory: 512Mi
-    requests:
-      cpu: 250m
-      memory: 256Mi
-
-  # This is to setup the liveness and readiness probes more information can be found here: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
-  livenessProbe:
-    httpGet:
-      path: /
-      port: http
-  readinessProbe:
-    httpGet:
-      path: /
-      port: http
-
-  #This section is for setting up autoscaling more information can be found here: https://kubernetes.io/docs/concepts/workloads/autoscaling/
-  autoscaling:
-    enabled: false
-    minReplicas: 1
-    maxReplicas: 3
-    targetCPUUtilizationPercentage: 80
-    # targetMemoryUtilizationPercentage: 80
-
-  # Additional volumes on the output Deployment definition.
-  volumes:
-    - name: alertmanager
-      emptyDir: {}
-
-  # Additional volumeMounts on the output Deployment definition.
-  volumeMounts:
-    - name: alertmanager
-      mountPath: /alertmanager
-
-# Default values for prometheus-msteams.
-msteams:
- 
-  nameOverride: ""
-  fullnameOverride: ""
-
-  replicaCount: 1
-
-  image:
-    repository: quay.io/prometheusmsteams/prometheus-msteams
-    tag: v1.5.2
-    pullPolicy: Always
-
-  imagePullSecrets: []
-
-  extraEnvs: {}
-
-  container:
-    port: 2000
-    additionalArgs: []
-
-  resources: {}
-  #  limits:
-  #    cpu: 10m
-  #    memory: 32Mi
-  #  requests:
-  #    cpu: 1m
-  #    memory: 8Mi
+    runAsUser: 65534
 
   service:
     type: ClusterIP
-    port: 2000
+    port: 9100
+    targetPort: 9100
+    nodePort: null
+    annotations: {}
+
+  rbac:
+    create: true
+
+  resources:
+    limits:
+      cpu: 250m
+      memory: 256Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
+
+  livenessProbe:
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
+
+  readinessProbe:
+    initialDelaySeconds: 5
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 3
 
   nodeSelector: {}
-
+  affinity: {}
   tolerations: []
 
-  affinity: {}
-
-  containerSecurityContext: {}
-
-  podSecurityContext:
-    runAsUser: 1000
-    runAsNonRoot: true
-
-  priorityClassName: ""
-
-  # Custom labels for pod assignment
+  podAnnotations: {}
   podLabels: {}
 
-  ## Specify the custom message card template for MS teams
-  customCardTemplate: ""
-  # customCardTemplate: |
-  #   {{ define "teams.card" }}
-  #   {...}
-  #   {{ end }}
+  metrics:
+    enabled: true
+    port: 9100
+    path: /metrics
+    interval: 15s
+    scrapeTimeout: 10s
 
-  templateFile: /etc/template/card.tmpl
+  serviceMonitor:
+    enabled: true
+    interval: 15s
+    scrapeTimeout: 10s
+    additionalLabels: {}
+    metricRelabelings: []
+    relabelings: []
 
-  extraConfigmapMounts: []
-  # extraConfigmapMounts:
-  #   - name: customConfigMap
-  #     configMap:
-  #       name: customConfigMapName
+  podAnnotations: {}
+  podLabels: {}
 
-  ## Additional Volume mounts
-  extraVolumeMounts: []
-  # extraVolumeMounts:
-  #   - name: volume-name
-  #     mountPath: /etc/custom_path
+  extraArgs: []
 
-  connectors: []
-
-  # ref: https://github.com/prometheus-msteams/prometheus-msteams#customise-messages-per-ms-teams-channel
-  connectorsWithCustomTemplates: []
-  # - request_path: /alert2
-  #   template_file: |
-  #     {{ define "teams.card" }}
-  #     {...}
-  #     {{ end }}
-  #   webhook_url: <webhook>
-  #   escape_underscores: true
-
-  # Env from existing secrets or configmaps (in same namespace), will passed through to contains 'envFrom'
-  envFrom: {}
-  # envFrom:
-  #   - secretRef:
-  #       name: my-prometheus-msteams-env-secret
-  #   - configMapRef:
-  #       name: my-prometheus-msteams-env-cm
-
-
-# Default values for kube-state-metrics.
+# -----------------------------------------------------------------------------
+# kube-state-metrics - Kubernetes cluster data generator
+# -----------------------------------------------------------------------------
 kubeStateMetrics:
+  enabled: true
 
-  nameOverride: ""
-  fullnameOverride: ""
-  prometheusScrape: true
   image:
     registry: registry.k8s.io
     repository: kube-state-metrics/kube-state-metrics
-    # If unset use v + .Charts.appVersion
     tag: v2.14.0
-    sha: ""
     pullPolicy: IfNotPresent
 
-  imagePullSecrets: []
-  # - name: "image-pull-secret"
-
-  global:
-    # To help compatibility with other charts which use global.imagePullSecrets.
-    # Allow either an array of {name: pullSecret} maps (k8s-style), or an array of strings (more common helm-style).
-    # global:
-    #   imagePullSecrets:
-    #   - name: pullSecret1
-    #   - name: pullSecret2
-    # or
-    # global:
-    #   imagePullSecrets:
-    #   - pullSecret1
-    #   - pullSecret2
-    imagePullSecrets: []
-    #
-    # Allow parent charts to override registry hostname
-    imageRegistry: ""
-
-  # If set to true, this will deploy kube-state-metrics as a StatefulSet and the data
-  # will be automatically sharded across <.Values.replicas> pods using the built-in
-  # autodiscovery feature: https://github.com/kubernetes/kube-state-metrics#automated-sharding
-  # This is an experimental feature and there are no stability guarantees.
-  autosharding:
-    enabled: false
-
-  replicas: 1
-
-  # Change the deployment strategy when autosharding is disabled.
-  # ref: https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#strategy
-  # The default is "RollingUpdate" as per Kubernetes defaults.
-  # During a release, 'RollingUpdate' can lead to two running instances for a short period of time while 'Recreate' can create a small gap in data.
-  # updateStrategy: Recreate
-
-  # Number of old history to retain to allow rollback
-  # Default Kubernetes value is set to 10
-  revisionHistoryLimit: 10
-
-  # List of additional cli arguments to configure kube-state-metrics
-  # for example: --enable-gzip-encoding, --log-file, etc.
-  # all the possible args can be found here: https://github.com/kubernetes/kube-state-metrics/blob/master/docs/cli-arguments.md
-  extraArgs: []
-
-  # If false then the user will opt out of automounting API credentials.
-  automountServiceAccountToken: true
-
-  service:
-    port: 8080
-    # Default to clusterIP for backward compatibility
-    type: ClusterIP
-    ipDualStack:
-      enabled: false
-      ipFamilies: ["IPv6", "IPv4"]
-      ipFamilyPolicy: "PreferDualStack"
-    nodePort: 0
-    loadBalancerIP: ""
-    # Only allow access to the loadBalancerIP from these IPs
-    loadBalancerSourceRanges: []
-    clusterIP: ""
-    annotations: {}
-
-  ## Additional labels to add to all resources
-  customLabels: {}
-    # app: kube-state-metrics
-
-  ## Override selector labels
-  selectorOverride: {}
-
-  ## set to true to add the release label so scraping of the servicemonitor with kube-prometheus-stack works out of the box
-  releaseLabel: false
-
-  hostNetwork: false
-
-  rbac:
-    # If true, create & use RBAC resources
-    create: true
-
-    # Set to a rolename to use existing role - skipping role creating - but still doing serviceaccount and rolebinding to it, rolename set here.
-    # useExistingRole: your-existing-role
-
-    # If set to false - Run without Cluteradmin privs needed - ONLY works if namespace is also set (if useExistingRole is set this name is used as ClusterRole or Role to bind to)
-    useClusterRole: true
-
-    # Add permissions for CustomResources' apiGroups in Role/ClusterRole. Should be used in conjunction with Custom Resource State Metrics configuration
-    # Example:
-    # - apiGroups: ["monitoring.coreos.com"]
-    #   resources: ["prometheuses"]
-    #   verbs: ["list", "watch"]
-    extraRules: []
-
-  # Configure kube-rbac-proxy. When enabled, creates one kube-rbac-proxy container per exposed HTTP endpoint (metrics and telemetry if enabled).
-  # The requests are served through the same service but requests are then HTTPS.
-  kubeRBACProxy:
-    enabled: false
-    image:
-      registry: quay.io
-      repository: brancz/kube-rbac-proxy
-      tag: v0.18.0
-      sha: ""
-      pullPolicy: IfNotPresent
-
-    # List of additional cli arguments to configure kube-rbac-prxy
-    # for example: --tls-cipher-suites, --log-file, etc.
-    # all the possible args can be found here: https://github.com/brancz/kube-rbac-proxy#usage
-    extraArgs: []
-
-    ## Specify security settings for a Container
-    ## Allows overrides and additional options compared to (Pod) securityContext
-    ## Ref: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#set-the-security-context-for-a-container
-    containerSecurityContext:
-      readOnlyRootFilesystem: true
-      allowPrivilegeEscalation: false
-      capabilities:
-        drop:
-        - ALL
-
-    resources: {}
-      # We usually recommend not to specify default resources and to leave this as a conscious
-      # choice for the user. This also increases chances charts run on environments with little
-      # resources, such as Minikube. If you do want to specify resources, uncomment the following
-      # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-      # limits:
-      #  cpu: 100m
-      #  memory: 64Mi
-      # requests:
-      #  cpu: 10m
-      #  memory: 32Mi
-
-    ## volumeMounts enables mounting custom volumes in rbac-proxy containers
-    ## Useful for TLS certificates and keys
-    volumeMounts: []
-      # - mountPath: /etc/tls
-      #   name: kube-rbac-proxy-tls
-      #   readOnly: true
+  replicaCount: 1
 
   serviceAccount:
-    # Specifies whether a ServiceAccount should be created, require rbac true
     create: true
-    # The name of the ServiceAccount to use.
-    # If not set and create is true, a name is generated using the fullname template
-    name:
-    # Reference to one or more secrets to be used when pulling images
-    # ref: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
-    imagePullSecrets: []
-    # ServiceAccount annotations.
-    # Use case: AWS EKS IAM roles for service accounts
-    # ref: https://docs.aws.amazon.com/eks/latest/userguide/specify-service-account-role.html
-    annotations: {}
-    # If false then the user will opt out of automounting API credentials.
     automountServiceAccountToken: true
-
-  serviceMonitor:
-    monitor:
-      # Prometheus serviceMonitoring
-      prometheus:
-        enabled: false
-        annotations: {}
-        additionalLabels: {}
-        namespace: ""
-        namespaceSelector: []
-        jobLabel: ""
-        targetLabels: []
-        podTargetLabels: []
-        ## SampleLimit defines per-scrape limit on number of scraped samples that will be accepted.
-        ##
-        sampleLimit: 0
-
-        ## TargetLimit defines a limit on the number of scraped targets that will be accepted.
-        ##
-        targetLimit: 0
-
-        ## Per-scrape limit on number of labels that will be accepted for a sample. Only valid in Prometheus versions 2.27.0 and newer.
-        ##
-        labelLimit: 0
-
-        ## Per-scrape limit on length of labels name that will be accepted for a sample. Only valid in Prometheus versions 2.27.0 and newer.
-        ##
-        labelNameLengthLimit: 0
-
-        ## Per-scrape limit on length of labels value that will be accepted for a sample. Only valid in Prometheus versions 2.27.0 and newer.
-        ##
-        labelValueLengthLimit: 0
-        selectorOverride: {}
-
-        ## kube-state-metrics endpoint
-        http:
-          interval: ""
-          scrapeTimeout: ""
-          proxyUrl: ""
-          ## Whether to enable HTTP2 for servicemonitor
-          enableHttp2: false
-          honorLabels: false
-          metricRelabelings: []
-          relabelings: []
-          scheme: ""
-          ## File to read bearer token for scraping targets
-          bearerTokenFile: ""
-          ## Secret to mount to read bearer token for scraping targets. The secret needs
-          ## to be in the same namespace as the service monitor and accessible by the
-          ## Prometheus Operator
-          bearerTokenSecret: {}
-            # name: secret-name
-            # key:  key-name
-          tlsConfig: {}
-
-        ## selfMonitor endpoint
-        metrics:
-          interval: ""
-          scrapeTimeout: ""
-          proxyUrl: ""
-          ## Whether to enable HTTP2 for servicemonitor
-          enableHttp2: false
-          honorLabels: false
-          metricRelabelings: []
-          relabelings: []
-          scheme: ""
-          ## File to read bearer token for scraping targets
-          bearerTokenFile: ""
-          ## Secret to mount to read bearer token for scraping targets. The secret needs
-          ## to be in the same namespace as the service monitor and accessible by the
-          ## Prometheus Operator
-          bearerTokenSecret: {}
-            # name: secret-name
-            # key:  key-name
-          tlsConfig: {}
-  ## Specify if a Pod Security Policy for kube-state-metrics must be created
-  ## Ref: https://kubernetes.io/docs/concepts/policy/pod-security-policy/
-  ##
-  podSecurityPolicy:
-    enabled: false
     annotations: {}
-      ## Specify pod annotations
-      ## Ref: https://kubernetes.io/docs/concepts/policy/pod-security-policy/#apparmor
-      ## Ref: https://kubernetes.io/docs/concepts/policy/pod-security-policy/#seccomp
-      ## Ref: https://kubernetes.io/docs/concepts/policy/pod-security-policy/#sysctl
-      ##
-      # seccomp.security.alpha.kubernetes.io/allowedProfileNames: '*'
-      # seccomp.security.alpha.kubernetes.io/defaultProfileName: 'docker/default'
-      # apparmor.security.beta.kubernetes.io/defaultProfileName: 'runtime/default'
+    name: ""
 
-    additionalVolumes: []
-
-  ## Configure network policy for kube-state-metrics
-  networkPolicy:
-    enabled: false
-    # networkPolicy.flavor -- Flavor of the network policy to use.
-    # Can be:
-    # * kubernetes for networking.k8s.io/v1/NetworkPolicy
-    # * cilium     for cilium.io/v2/CiliumNetworkPolicy
-    flavor: kubernetes
-
-    ## Configure the cilium network policy kube-apiserver selector
-    # cilium:
-      # kubeApiServerSelector:
-        # - toEntities:
-        #   - kube-apiserver
-
-    # egress:
-    # - {}
-    # ingress:
-    # - {}
-    # podSelector:
-    #   matchLabels:
-    #     app.kubernetes.io/name: kube-state-metrics
-
-  securityContext:
-    enabled: true
-    runAsGroup: 65534
-    runAsUser: 65534
+  podSecurityContext:
     fsGroup: 65534
     runAsNonRoot: true
-    seccompProfile:
-      type: RuntimeDefault
+    runAsUser: 65534
 
-  ## Specify security settings for a Container
-  ## Allows overrides and additional options compared to (Pod) securityContext
-  ## Ref: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#set-the-security-context-for-a-container
-  containerSecurityContext:
-    readOnlyRootFilesystem: true
-    allowPrivilegeEscalation: false
+  securityContext:
     capabilities:
       drop:
-      - ALL
+        - ALL
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    runAsUser: 65534
 
-  ## Node labels for pod assignment
-  ## Ref: https://kubernetes.io/docs/user-guide/node-selection/
-  nodeSelector: {}
+  service:
+    type: ClusterIP
+    port: 8080
+    targetPort: 8080
+    nodePort: null
+    annotations: {}
 
-  ## Affinity settings for pod assignment
-  ## Ref: https://kubernetes.io/docs/concepts/configuration/assign-pod-node/
-  affinity: {}
+  resources:
+    limits:
+      cpu: 250m
+      memory: 256Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
 
-  ## Tolerations for pod assignment
-  ## Ref: https://kubernetes.io/docs/concepts/configuration/taint-and-toleration/
-  tolerations: []
+  serviceMonitor:
+    enabled: true
+    interval: 15s
+    scrapeTimeout: 10s
+    additionalLabels: {}
+    metricRelabelings: []
+    relabelings: []
 
-  ## Topology spread constraints for pod assignment
-  ## Ref: https://kubernetes.io/docs/concepts/workloads/pods/pod-topology-spread-constraints/
-  topologySpreadConstraints: []
-
-  # Annotations to be added to the deployment/statefulset
-  annotations: {}
-
-  # Annotations to be added to the pod
-  podAnnotations: {}
-
-  # Labels to be added to the pod
-  podLabels: {}
-
-  ## Assign a PriorityClassName to pods if set
-  # priorityClassName: ""
-
-  # Ref: https://kubernetes.io/docs/tasks/run-application/configure-pdb/
-  podDisruptionBudget: {}
-
-  # Comma-separated list of metrics to be exposed.
-  # This list comprises of exact metric names and/or regex patterns.
-  # The allowlist and denylist are mutually exclusive.
-  metricAllowlist: []
-
-  # Comma-separated list of metrics not to be enabled.
-  # This list comprises of exact metric names and/or regex patterns.
-  # The allowlist and denylist are mutually exclusive.
-  metricDenylist: []
-
-  # Comma-separated list of additional Kubernetes label keys that will be used in the resource's
-  # labels metric. By default the metric contains only name and namespace labels.
-  # To include additional labels, provide a list of resource names in their plural form and Kubernetes
-  # label keys you would like to allow for them (Example: '=namespaces=[k8s-label-1,k8s-label-n,...],pods=[app],...)'.
-  # A single '*' can be provided per resource instead to allow any labels, but that has
-  # severe performance implications (Example: '=pods=[*]').
-  metricLabelsAllowlist: []
-    # - namespaces=[k8s-label-1,k8s-label-n]
-
-  # Comma-separated list of Kubernetes annotations keys that will be used in the resource'
-  # labels metric. By default the metric contains only name and namespace labels.
-  # To include additional annotations provide a list of resource names in their plural form and Kubernetes
-  # annotation keys you would like to allow for them (Example: '=namespaces=[kubernetes.io/team,...],pods=[kubernetes.io/team],...)'.
-  # A single '*' can be provided per resource instead to allow any annotations, but that has
-  # severe performance implications (Example: '=pods=[*]').
-  metricAnnotationsAllowList: []
-    # - pods=[k8s-annotation-1,k8s-annotation-n]
-
-  # Available collectors for kube-state-metrics.
-  # By default, all available resources are enabled, comment out to disable.
   collectors:
     - certificatesigningrequests
     - configmaps
@@ -973,160 +607,416 @@ kubeStateMetrics:
     - validatingwebhookconfigurations
     - volumeattachments
 
-  # Enabling kubeconfig will pass the --kubeconfig argument to the container
-  kubeconfig:
+  podAnnotations: {}
+  podLabels: {}
+
+  extraArgs: []
+
+  automountServiceAccountToken: true
+
+  rbac:
+    create: true
+
+  autosharding:
     enabled: false
-    # base64 encoded kube-config file
-    secret:
 
-  # Enabling support for customResourceState, will create a configMap including your config that will be read from kube-state-metrics
-  customResourceState:
-    enabled: false
-    # Add (Cluster)Role permissions to list/watch the customResources defined in the config to rbac.extraRules
-    config: {}
-
-  # Enable only the release namespace for collecting resources. By default all namespaces are collected.
-  # If releaseNamespace and namespaces are both set a merged list will be collected.
-  releaseNamespace: false
-
-  # Comma-separated list(string) or yaml list of namespaces to be enabled for collecting resources. By default all namespaces are collected.
-  namespaces: ""
-
-  # Comma-separated list of namespaces not to be enabled. If namespaces and namespaces-denylist are both set,
-  # only namespaces that are excluded in namespaces-denylist will be used.
-  namespacesDenylist: ""
-
-  ## Override the deployment namespace
-  ##
-  namespaceOverride: ""
-
-  resources: {}
-    # We usually recommend not to specify default resources and to leave this as a conscious
-    # choice for the user. This also increases chances charts run on environments with little
-    # resources, such as Minikube. If you do want to specify resources, uncomment the following
-    # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-    # limits:
-    #  cpu: 100m
-    #  memory: 64Mi
-    # requests:
-    #  cpu: 10m
-    #  memory: 32Mi
-
-  ## Provide a k8s version to define apiGroups for podSecurityPolicy Cluster Role.
-  ## For example: kubeTargetVersionOverride: 1.14.9
-  ##
-  kubeTargetVersionOverride: ""
-
-  # Enable self metrics configuration for service and Service Monitor
-  # Default values for telemetry configuration can be overridden
-  # If you set telemetryNodePort, you must also set service.type to NodePort
-  selfMonitor:
-    enabled: false
-    # telemetryHost: 0.0.0.0
-    # telemetryPort: 8081
-    # telemetryNodePort: 0
-
-  # Enable vertical pod autoscaler support for kube-state-metrics
   verticalPodAutoscaler:
     enabled: false
-
-    # Recommender responsible for generating recommendation for the object.
-    # List should be empty (then the default recommender will generate the recommendation)
-    # or contain exactly one recommender.
-    # recommenders: []
-    # - name: custom-recommender-performance
-
-    # List of resources that the vertical pod autoscaler can control. Defaults to cpu and memory
+    recommender:
     controlledResources: []
-    # Specifies which resource values should be controlled: RequestsOnly or RequestsAndLimits.
-    # controlledValues: RequestsAndLimits
-
-    # Define the max allowed resources for the pod
+    controlledValues: Requests
     maxAllowed: {}
-    # cpu: 200m
-    # memory: 100Mi
-    # Define the min allowed resources for the pod
     minAllowed: {}
-    # cpu: 200m
-    # memory: 100Mi
+    updatePolicy:
+      updateMode: Auto
 
-    # updatePolicy:
-      # Specifies minimal number of replicas which need to be alive for VPA Updater to attempt pod eviction
-      # minReplicas: 1
-      # Specifies whether recommended updates are applied when a Pod is started and whether recommended updates
-      # are applied during the life of a Pod. Possible values are "Off", "Initial", "Recreate", and "Auto".
-      # updateMode: Auto
+  serviceMonitor:
+    monitor:
+      prometheus:
+        enabled: false
+        additionalLabels: {}
+        annotations: {}
+        jobLabel: ""
+        targetLabels: []
+        podTargetLabels: []
+        namespaceSelector: {}
+        selectorOverride: {}
+        http:
+          interval: ""
+          scrapeTimeout: ""
+          proxyUrl: ""
+          enableHttp2: false
+          honorLabels: false
+          metricRelabelings: []
+          relabelings: []
+          scheme: ""
+          tlsConfig: {}
+          bearerTokenFile: ""
+          bearerTokenSecret: ""
+        metrics:
+          interval: ""
+          scrapeTimeout: ""
+          proxyUrl: ""
+          enableHttp2: false
+          honorLabels: false
+          metricRelabelings: []
+          relabelings: []
+          scheme: ""
+          tlsConfig: {}
+          bearerTokenFile: ""
+          bearerTokenSecret: ""
 
-  # volumeMounts are used to add custom volume mounts to deployment.
-  # See example below
-  volumeMounts: []
-  #  - mountPath: /etc/config
-  #    name: config-volume
-
-  # volumes are used to add custom volumes to deployment
-  # See example below
-  volumes: []
-  #  - configMap:
-  #      name: cm-for-volume
-  #    name: config-volume
-
-  # Extra manifests to deploy as an array
-  extraManifests: []
-    # - apiVersion: v1
-    #   kind: ConfigMap
-    #   metadata:
-    #   labels:
-    #     name: prometheus-extra
-    #   data:
-    #     extra-data: "value"
-
-  ## Containers allows injecting additional containers.
-  containers: []
-    # - name: crd-init
-    #   image: kiwigrid/k8s-sidecar:latest
-
-  ## InitContainers allows injecting additional initContainers.
-  initContainers: []
-    # - name: crd-sidecar
-    #   image: kiwigrid/k8s-sidecar:latest
-
-  ## Settings for startup, liveness and readiness probes
-  ## Ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
-  ##
-
-  ## Startup probe can optionally be enabled.
-  ##
-  startupProbe:
+  kubeRBACProxy:
     enabled: false
-    failureThreshold: 3
-    httpGet:
-      httpHeaders: []
-      scheme: http
-    initialDelaySeconds: 0
-    periodSeconds: 10
-    successThreshold: 1
-    timeoutSeconds: 5
+    image:
+      registry: quay.io
+      repository: brancz/kube-rbac-proxy
+      tag: v0.18.0
+      sha: ""
+    resources: {}
 
-  ## Liveness probe
-  ##
+  selfMonitor:
+    enabled: false
+
+  customLabels: {}
+  releaseLabel: false
+  selectorOverride: {}
+  namespaceOverride: ""
+
+  image:
+    sha: ""
+
+  nodeSelector: {}
+  affinity: {}
+  tolerations: []
+
+  annotations: {}
+  containerSecurityContext: {}
+  containers: []
+  initContainers: []
+  extraArgs: []
+  extraManifests: []
+  volumes: []
+  volumeMounts: []
+  hostNetwork: false
+  revisionHistoryLimit: 10
+  replicas: {}
+  updateStrategy: {}
+  priorityClassName: ""
+  topologySpreadConstraints: []
+  podDisruptionBudget: {}
+  networkPolicy: {}
+  podSecurityPolicy:
+    enabled: false
+  metricAnnotationsAllowList: ""
+  metricAllowlist: ""
+  metricDenylist: ""
+  metricLabelsAllowlist: ""
+  namespaces: []
+  namespacesDenylist: []
+  kubeTargetVersionOverride: ""
+  releaseNamespace: true
+  kubeconfig: {}
+  customResourceState: {}
+  global:
+    imagePullSecrets: []
+    imageRegistry: ""
+
+# -----------------------------------------------------------------------------
+# prometheus-msteams - Microsoft Teams notification adapter
+# -----------------------------------------------------------------------------
+msteams:
+  enabled: true
+
+  image:
+    repository: quay.io/prometheusmsteams/prometheus-msteams
+    tag: v1.5.2
+    pullPolicy: IfNotPresent
+
+  replicaCount: 1
+
+  serviceAccount:
+    create: true
+    automountServiceAccountToken: true
+    annotations: {}
+    name: ""
+
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+
+  securityContext:
+    capabilities:
+      drop:
+        - ALL
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+
+  service:
+    type: ClusterIP
+    port: 2000
+    targetPort: 2000
+    nodePort: null
+    annotations: {}
+
+  resources:
+    limits:
+      cpu: 250m
+      memory: 128Mi
+    requests:
+      cpu: 50m
+      memory: 32Mi
+
+  container:
+    port: 2000
+
+  containerSecurityContext:
+    capabilities:
+      drop:
+        - ALL
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+
   livenessProbe:
-    failureThreshold: 3
     httpGet:
-      httpHeaders: []
-      scheme: http
-    initialDelaySeconds: 5
-    periodSeconds: 10
-    successThreshold: 1
+      path: /healthz
+      port: 2000
+    initialDelaySeconds: 15
     timeoutSeconds: 5
+    periodSeconds: 10
+    failureThreshold: 3
 
-  ## Readiness probe
-  ##
   readinessProbe:
-    failureThreshold: 3
     httpGet:
-      httpHeaders: []
-      scheme: http
+      path: /healthz
+      port: 2000
+    initialDelaySeconds: 5
+    timeoutSeconds: 3
+    periodSeconds: 10
+    failureThreshold: 3
+
+  connectors: []
+
+  connectorsWithCustomTemplates: []
+
+  templateFile: /etc/template/card.tmpl
+  customCardTemplate: ""
+
+  podAnnotations: {}
+  podLabels: {}
+
+# -----------------------------------------------------------------------------
+# Filebeat - Log collection and forwarding agent
+# -----------------------------------------------------------------------------
+filebeat:
+  enabled: true
+  image: docker.elastic.co/beats/filebeat
+  imageTag: "8.13.0"
+  imagePullPolicy: IfNotPresent
+  elasticsearchHost: "http://elasticsearch-master:9200"
+  elasticsearchEnabled: true
+  prometheusEnabled: true
+  hintsConfig:
+    enabled: true
+  kubernetesTemplates: []
+  logging:
+    level: info
+    metrics:
+      enabled: false
+  servicePort: 5044
+  serviceAccount:
+    create: true
+    name: ""
+    automountServiceAccountToken: true
+    annotations: {}
+
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 100m
+      memory: 256Mi
+
+  podSecurityContext: {}
+  containerSecurityContext:
+    runAsUser: 0
+
+  livenessProbe:
+    initialDelaySeconds: 30
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+  readinessProbe:
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+  hostNetwork: false
+  dnsConfig: {}
+  hostAliases: []
+
+  podAnnotations: {}
+  podLabels: {}
+
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  priorityClassName: ""
+
+  elasticsearchUsername: ""
+  elasticsearchPassword: ""
+  elasticsearchProxyUrl: ""
+  elasticsearchTLSEnabled: false
+  elasticsearchTLSCA: ""
+
+# -----------------------------------------------------------------------------
+# Kibana - Log visualization and management UI
+# -----------------------------------------------------------------------------
+kibana:
+  enabled: true
+  image: docker.elastic.co/kibana/kibana
+  imageTag: "8.13.0"
+  imagePullPolicy: IfNotPresent
+  imagePullSecrets: []
+  replicaCount: 1
+  revisionHistoryLimit: 10
+  strategyType: RollingUpdate
+  securityEnabled: false
+
+  service:
+    type: ClusterIP
+    port: 5601
+    nodePort: null
+    annotations: {}
+
+  ingress:
+    enabled: false
+    className: ""
+    annotations: {}
+    hosts:
+      - host: kibana.local
+        paths:
+          - path: /
+            pathType: Prefix
+    tls: []
+
+  resources:
+    limits:
+      cpu: 1000m
+      memory: 2Gi
+    requests:
+      cpu: 500m
+      memory: 1Gi
+
+  livenessProbe:
+    path: /app/kibana
+    port: 5601
+    initialDelaySeconds: 30
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+  readinessProbe:
+    path: /app/kibana
+    port: 5601
     initialDelaySeconds: 5
     periodSeconds: 10
-    successThreshold: 1
-    timeoutSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 3
+
+  extraEnvs: []
+  # - name: NODE_OPTIONS
+  #   value: --max-old-space-size=1800
+
+  podSecurityContext:
+    fsGroup: 1000
+    runAsUser: 1000
+
+  containerSecurityContext:
+    runAsNonRoot: true
+
+  podAnnotations: {}
+  podLabels: {}
+
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  priorityClassName: ""
+
+  volumes: []
+  # - name: kibana-data
+  #   persistentVolumeClaim:
+  #     claimName: kibana-data-pvc
+
+  volumeMounts: []
+  # - name: kibana-data
+  #   mountPath: /usr/share/kibana/data
+
+  autoscaling:
+    enabled: false
+    minReplicas: 1
+    maxReplicas: 3
+    targetCPUUtilizationPercentage: 80
+    targetMemoryUtilizationPercentage: 80
+
+# -----------------------------------------------------------------------------
+# Elasticsearch - Distributed search and analytics engine
+# -----------------------------------------------------------------------------
+elasticsearch:
+  enabled: true
+  image:
+    repository: docker.elastic.co/elasticsearch/elasticsearch
+    tag: "8.13.0"
+    pullPolicy: IfNotPresent
+  imagePullSecrets: []
+  nameOverride: ""
+  fullnameOverride: ""
+
+  master:
+    fullnameOverride: ""
+    replicaCount: 3
+    podAnnotations: {}
+    resources:
+      limits:
+        cpu: 2000m
+        memory: 4Gi
+      requests:
+        cpu: 1000m
+        memory: 4Gi
+    storage:
+      enabled: true
+      size: 50Gi
+      storageClassName: ""
+    jvmOptions: "-Xms2g -Xmx2g"
+
+  data:
+    fullnameOverride: ""
+    replicaCount: 3
+    podAnnotations: {}
+    resources:
+      limits:
+        cpu: 2000m
+        memory: 8Gi
+      requests:
+        cpu: 1000m
+        memory: 8Gi
+    storage:
+      enabled: true
+      size: 100Gi
+      storageClassName: ""
+    jvmOptions: "-Xms4g -Xmx4g"
+
+  service:
+    type: ClusterIP
+    port: 9200
+
+  podSecurityContext:
+    fsGroup: 1000
+    runAsUser: 1000
+
+  containerSecurityContext:
+    runAsNonRoot: true
+    readOnlyRootFilesystem: false

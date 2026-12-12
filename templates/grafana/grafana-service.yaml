@@ -1,19 +1,23 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "grafana.fullname" . }}-svc
+  name: {{ include "grafana.fullname" . }}
   namespace: {{ .Release.Namespace }}
-  annotations:
-    prometheus.io/scrape: 'true'
-    prometheus.io/port:   '9090'
   labels:
     {{- include "grafana.labels" . | nindent 4 }}
+  {{- with .Values.grafana.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 spec:
-  type: {{ $.Values.grafana.service.type }}
+  type: {{ .Values.grafana.service.type }}
   ports:
-    - port: {{ $.Values.grafana.service.port }}
-      targetPort: {{ $.Values.grafana.portName }}
-      protocol: {{ $.Values.grafana.portProtocol }}
-      name: {{ $.Values.grafana.portName }}
+    - port: {{ .Values.grafana.service.port }}
+      targetPort: http
+      protocol: TCP
+      name: http
+      {{- if and (eq .Values.grafana.service.type "NodePort") .Values.grafana.service.nodePort }}
+      nodePort: {{ .Values.grafana.service.nodePort }}
+      {{- end }}
   selector:
     {{- include "grafana.selectorLabels" . | nindent 4 }}

@@ -1,0 +1,45 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "alertmanager.fullname" . }}-templates
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "alertmanager.labels" . | nindent 4 }}
+data:
+  card.tmpl: |
+    {{ "{{" }} define "card.tmpl" {{ "}}" }}
+    {
+      "type": "message",
+      "text": {
+        "type": "markdown",
+        "content": "## {{ "{{" }} .Status | upper {{ "}}" }} - {{ "{{" }} .CommonLabels.alertname {{ "}}" }}"
+      },
+      "sections": [
+        {
+          "activityTitle": "{{ "{{" }} .CommonLabels.alertname {{ "}}" }}",
+          "activitySubtitle": "Fired: {{ "{{" }} .StartsAt.Format \"2006-01-02T15:04:05\" {{ "}}" }}",
+          "activityImage": "https://prometheus.io/assets/prometheus_logo_grey.svg",
+          "facts": [
+            {{ "{{" }}- range $key, $value := .CommonLabels {{ "}}" }}
+            {{ "{{" }}- if ne $key "alertname" {{ "}}" }}
+            {
+              "name": "{{ "{{" }} $key {{ "}}" }}",
+              "value": "{{ "{{" }} $value {{ "}}" }}"
+            },
+            {{ "{{" }}- end {{ "}}" }}
+            {{ "{{" }}- end {{ "}}" }}
+            {{ "{{" }}- range .Annotations {{ "}}" }}
+            {
+              "name": "{{ "{{" }} .Name {{ "}}" }}",
+              "value": "{{ "{{" }} .Value {{ "}}" }}"
+            },
+            {{ "{{" }}- end {{ "}}" }}
+            {
+              "name": "Runbook",
+              "value": "{{ "{{" }} .CommonAnnotations.runbook_url {{ "}}" }}"
+            }
+          ]
+        }
+      ]
+    }
+    {{ "{{" }} end {{ "}}" }}

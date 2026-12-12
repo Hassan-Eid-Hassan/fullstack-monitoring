@@ -1,0 +1,200 @@
+# =============================================================================
+# GPA Stack - Test/Staging Values
+# Optimized for CI/CD pipelines, staging, and test environments
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Namespace
+# -----------------------------------------------------------------------------
+createNamespace: true
+namespace: monitoring
+
+# -----------------------------------------------------------------------------
+# Global
+# -----------------------------------------------------------------------------
+global:
+  imagePullSecrets: []
+  commonLabels:
+    environment: test
+
+# -----------------------------------------------------------------------------
+# Prometheus - Test settings
+# -----------------------------------------------------------------------------
+prometheus:
+  enabled: true
+  replicaCount: 1
+  storage:
+    enabled: true
+    size: 30Gi
+    storageClassName: ""
+  retention: 20d
+  scrapeInterval: 15s
+  evaluationInterval: 15s
+  resources:
+    limits:
+      cpu: 1500m
+      memory: 3Gi
+    requests:
+      cpu: 500m
+      memory: 1Gi
+  service:
+    type: ClusterIP
+    nodePort: ""
+  ingress:
+    enabled: false
+
+# -----------------------------------------------------------------------------
+# Alertmanager - Test settings
+# -----------------------------------------------------------------------------
+alertmanager:
+  enabled: true
+  replicaCount: 1
+  storage:
+    enabled: true
+    size: 5Gi
+    storageClassName: ""
+  resources:
+    limits:
+      cpu: 500m
+      memory: 256Mi
+    requests:
+      cpu: 250m
+      memory: 128Mi
+  service:
+    type: ClusterIP
+    nodePort: ""
+  ingress:
+    enabled: false
+
+# -----------------------------------------------------------------------------
+# Grafana - Test settings
+# -----------------------------------------------------------------------------
+grafana:
+  enabled: true
+  replicaCount: 1
+  adminPassword: ""  # Will be generated
+  persistence:
+    enabled: true
+    size: 5Gi
+    storageClassName: ""
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 250m
+      memory: 256Mi
+  service:
+    type: ClusterIP
+    nodePort: ""
+  ingress:
+    enabled: false
+
+# -----------------------------------------------------------------------------
+# node-exporter - Test settings
+# -----------------------------------------------------------------------------
+nodeExporter:
+  enabled: true
+  resources:
+    limits:
+      cpu: 250m
+      memory: 128Mi
+    requests:
+      cpu: 100m
+      memory: 64Mi
+  service:
+    type: ClusterIP
+
+# -----------------------------------------------------------------------------
+# kube-state-metrics - Test settings
+# -----------------------------------------------------------------------------
+kubeStateMetrics:
+  enabled: true
+  replicaCount: 1
+  resources:
+    limits:
+      cpu: 500m
+      memory: 256Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
+
+# -----------------------------------------------------------------------------
+# MS Teams - Test settings
+# -----------------------------------------------------------------------------
+msteams:
+  enabled: true
+  connectors: []
+
+# -----------------------------------------------------------------------------
+# Elasticsearch - Test settings
+# -----------------------------------------------------------------------------
+elasticsearch:
+  enabled: true
+  master:
+    replicaCount: 1
+    storage:
+      size: 20Gi
+    resources:
+      limits:
+        cpu: 1000m
+        memory: 2Gi
+      requests:
+        cpu: 500m
+        memory: 1Gi
+    jvmOptions: "-Xms512m -Xmx512m"
+  data:
+    replicaCount: 1
+    storage:
+      size: 30Gi
+    resources:
+      limits:
+        cpu: 1000m
+        memory: 2Gi
+      requests:
+        cpu: 500m
+        memory: 1Gi
+    jvmOptions: "-Xms512m -Xmx512m"
+  coordinating:
+    replicaCount: 1
+    resources:
+      limits:
+        cpu: 500m
+        memory: 1Gi
+      requests:
+        cpu: 250m
+        memory: 512Mi
+  service:
+    type: ClusterIP
+
+# -----------------------------------------------------------------------------
+# Filebeat - Test settings
+# -----------------------------------------------------------------------------
+filebeat:
+  enabled: true
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 100m
+      memory: 256Mi
+
+# -----------------------------------------------------------------------------
+# Kibana - Test settings
+# -----------------------------------------------------------------------------
+kibana:
+  enabled: true
+  replicaCount: 1
+  resources:
+    limits:
+      cpu: 1000m
+      memory: 2Gi
+    requests:
+      cpu: 500m
+      memory: 1Gi
+  service:
+    type: ClusterIP
+    nodePort: ""
+  ingress:
+    enabled: false

@@ -1,9 +1,9 @@
-{{/* vim: set filetype=mustache: */}}
 {{/*
 Expand the name of the chart.
 */}}
 {{- define "msteams.name" -}}
-{{- default "prometheus-msteams" $.Values.msteams.nameOverride | trunc 63 | trimSuffix "-" -}}
+{{- $m := (index $.Values "msteams" | default dict) -}}
+{{- default "prometheus-msteams" ($m.nameOverride | default "") | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
 {{/*
@@ -12,10 +12,11 @@ We truncate at 63 chars because some Kubernetes name fields are limited to this 
 If release name contains chart name it will be used as a full name.
 */}}
 {{- define "msteams.fullname" -}}
-{{- if $.Values.msteams.fullnameOverride -}}
-{{- $.Values.msteams.fullnameOverride | trunc 63 | trimSuffix "-" -}}
+{{- $m := (index $.Values "msteams" | default dict) -}}
+{{- if $m.fullnameOverride -}}
+{{- $m.fullnameOverride | trunc 63 | trimSuffix "-" -}}
 {{- else -}}
-{{- $name := default "prometheus-msteams" $.Values.msteams.nameOverride -}}
+{{- $name := default "prometheus-msteams" ($m.nameOverride | default "") -}}
 {{- if contains $name .Release.Name -}}
 {{- .Release.Name | trunc 63 | trimSuffix "-" -}}
 {{- else -}}
@@ -29,17 +30,6 @@ Create chart name and version as used by the chart label.
 */}}
 {{- define "msteams.chart" -}}
 {{- printf "%s-%s" "prometheus-msteams" .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" -}}
-{{- end -}}
-
-{{/*
-Return the appropriate apiVersion for deployment.
-*/}}
-{{- define "deployment.apiVersion" -}}
-{{- if semverCompare ">=1.9-0" .Capabilities.KubeVersion.GitVersion -}}
-{{- print "apps/v1" -}}
-{{- else -}}
-{{- print "apps/v1beta2" -}}
-{{- end -}}
 {{- end -}}
 
 {{/*
@@ -58,8 +48,8 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 Selector labels
 */}}
 {{- define "msteams.selectorLabels" -}}
-app: {{ template "msteams.name" . }}
-chart: {{ template "msteams.chart" . }}
+app.kubernetes.io/name: {{ include "msteams.name" . }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+app: {{ include "msteams.name" . }}
 release: {{ .Release.Name }}
-heritage: {{ .Release.Service }}
 {{- end }}

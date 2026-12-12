@@ -1,0 +1,166 @@
+# =============================================================================
+# GPA Stack - Development Values
+# Optimized for local development, minikube, kind, and testing environments
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Namespace
+# -----------------------------------------------------------------------------
+createNamespace: true
+namespace: monitoring
+
+# -----------------------------------------------------------------------------
+# Global
+# -----------------------------------------------------------------------------
+global:
+  imagePullSecrets: []
+  commonLabels:
+    environment: development
+
+# -----------------------------------------------------------------------------
+# Prometheus - Development settings
+# -----------------------------------------------------------------------------
+prometheus:
+  enabled: true
+  replicaCount: 1
+  storage:
+    enabled: true
+    size: 20Gi
+    storageClassName: ""
+  retention: 15d
+  scrapeInterval: 30s
+  evaluationInterval: 30s
+  resources:
+    limits:
+      cpu: 1000m
+      memory: 2Gi
+    requests:
+      cpu: 500m
+      memory: 1Gi
+  service:
+    type: ClusterIP
+    nodePort: ""
+  ingress:
+    enabled: false
+  alertmanagerConfig:
+    global:
+      resolveTimeout: 5m
+    route:
+      groupBy:
+        - namespace
+        - alertname
+      groupWait: 30s
+      groupInterval: 5m
+      repeatInterval: 12h
+      receiver: null
+      routes:
+        - matchers:
+            - severity = critical
+          receiver: msteams
+        - matchers:
+            - severity = warning
+          receiver: msteams
+        - matchers:
+            - severity = info
+          receiver: null
+
+# -----------------------------------------------------------------------------
+# Alertmanager - Development settings
+# -----------------------------------------------------------------------------
+alertmanager:
+  enabled: true
+  replicaCount: 1
+  storage:
+    enabled: true
+    size: 5Gi
+    storageClassName: ""
+  resources:
+    limits:
+      cpu: 250m
+      memory: 256Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
+  service:
+    type: ClusterIP
+    nodePort: ""
+  ingress:
+    enabled: false
+
+# -----------------------------------------------------------------------------
+# Grafana - Development settings
+# -----------------------------------------------------------------------------
+grafana:
+  enabled: true
+  replicaCount: 1
+  adminPassword: ""  # Will be generated
+  persistence:
+    enabled: true
+    size: 5Gi
+    storageClassName: ""
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 250m
+      memory: 256Mi
+  service:
+    type: ClusterIP
+    nodePort: ""
+  ingress:
+    enabled: false
+
+# -----------------------------------------------------------------------------
+# node-exporter - Development settings
+# -----------------------------------------------------------------------------
+nodeExporter:
+  enabled: true
+  resources:
+    limits:
+      cpu: 250m
+      memory: 128Mi
+    requests:
+      cpu: 100m
+      memory: 64Mi
+  service:
+    type: ClusterIP
+
+# -----------------------------------------------------------------------------
+# kube-state-metrics - Development settings
+# -----------------------------------------------------------------------------
+kubeStateMetrics:
+  enabled: true
+  replicaCount: 1
+  resources:
+    limits:
+      cpu: 250m
+      memory: 128Mi
+    requests:
+      cpu: 50m
+      memory: 64Mi
+
+# -----------------------------------------------------------------------------
+# MS Teams - Development settings (disabled by default for local dev)
+# -----------------------------------------------------------------------------
+msteams:
+  enabled: false
+  connectors: []
+
+# -----------------------------------------------------------------------------
+# Elasticsearch - Development settings (disabled for lightweight dev)
+# -----------------------------------------------------------------------------
+elasticsearch:
+  enabled: false
+
+# -----------------------------------------------------------------------------
+# Filebeat - Development settings (disabled when Elasticsearch is off)
+# -----------------------------------------------------------------------------
+filebeat:
+  enabled: false
+
+# -----------------------------------------------------------------------------
+# Kibana - Development settings (disabled when Elasticsearch is off)
+# -----------------------------------------------------------------------------
+kibana:
+  enabled: false

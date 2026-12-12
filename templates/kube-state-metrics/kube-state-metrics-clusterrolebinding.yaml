@@ -1,20 +1,16 @@
-{{- if and $.Values.kubeStateMetrics.rbac.create $.Values.kubeStateMetrics.rbac.useClusterRole -}}
+{{- if .Values.kubeStateMetrics.rbac.create }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
+  name: {{ include "kube-state-metrics.fullname" . }}
   labels:
-    {{- include "kube-state-metrics.labels" . | indent 4 }}
-  name: {{ template "kube-state-metrics.fullname" . }}
+    {{- include "kube-state-metrics.labels" . | nindent 4 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-{{- if $.Values.kubeStateMetrics.rbac.useExistingRole }}
-  name: {{ $.Values.kubeStateMetrics.rbac.useExistingRole }}
-{{- else }}
-  name: {{ template "kube-state-metrics.fullname" . }}
-{{- end }}
+  name: {{ include "kube-state-metrics.fullname" . }}
 subjects:
-- kind: ServiceAccount
-  name: {{ template "kube-state-metrics.serviceAccountName" . }}
-  namespace: {{ template "kube-state-metrics.namespace" . }}
-{{- end -}}
+  - kind: ServiceAccount
+    name: {{ include "kube-state-metrics.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

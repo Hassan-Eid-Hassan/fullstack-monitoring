@@ -1,21 +1,23 @@
+{{- if .Values.msteams.enabled -}}
 ---
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ template "msteams.name" . }}-card-template
+  name: {{ include "msteams.fullname" . }}-card-template
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "msteams.labels" . | nindent 4 }}
-binaryData:
-  card.tmpl: |-
-{{- if $.Values.msteams.customCardTemplate }}
-{{ $.Values.msteams.customCardTemplate | b64enc | indent 4 }}
-{{- else }}
-{{ .Files.Get "card.tmpl" | b64enc | indent 4 }}
-{{- end }}
-{{- range $index, $customCardTemplate := $.Values.msteams.connectorsWithCustomTemplates }}
-{{- if hasKey $customCardTemplate "template_file" }}
-  custom_card_{{ $index }}.tmpl: |-
-{{ $customCardTemplate.template_file | b64enc | indent 4 }}
-{{- end }}
+data:
+  card.tmpl: |
+    {{- if .Values.msteams.customCardTemplate }}
+    {{ .Values.msteams.customCardTemplate | nindent 4 }}
+    {{- else }}
+    {{/* Default card.tmpl template content - use .Files.Get "card.tmpl" or provide customCardTemplate in values */}}
+    {{- end }}
+  {{- range $index, $customCardTemplate := .Values.msteams.connectorsWithCustomTemplates }}
+  {{- if hasKey $customCardTemplate "template_file" }}
+  custom_card_{{ $index }}.tmpl: |
+    {{ $customCardTemplate.template_file | nindent 4 }}
+  {{- end }}
+  {{- end }}
 {{- end }}

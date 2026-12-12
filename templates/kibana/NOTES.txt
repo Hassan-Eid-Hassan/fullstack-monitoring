@@ -1,0 +1,33 @@
+Kibana has been deployed in namespace {{ .Release.Namespace }}.
+
+{{- if .Values.kibana.enabled }}
+{{- if .Values.kibana.ingress.enabled }}
+Kibana is accessible via the following ingress URL(s):
+{{- range .Values.kibana.ingress.hosts }}
+  - http{{ if $.Values.kibana.ingress.tls }}s{{ end }}://{{ .host }}
+{{- end }}
+{{- else }}
+To access Kibana, use one of the following methods:
+
+  # Port-forward to Kibana (recommended for local access)
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "kibana.fullname" . }} {{ .Values.kibana.service.port | default 5601 }}:{{ .Values.kibana.service.port | default 5601 }}
+
+  Then open: http://localhost:{{ .Values.kibana.service.port | default 5601 }}
+
+  # Or get the service URL
+  kubectl get svc -n {{ .Release.Namespace }} -l app.kubernetes.io/component=kibana
+
+{{- if eq .Values.kibana.service.type "NodePort" }}
+  # For NodePort services, access via:
+  # http://<node-ip>:<node-port>
+  kubectl get svc -n {{ .Release.Namespace }} {{ include "kibana.fullname" . }} -o jsonpath='{.spec.ports[0].nodePort}'
+{{- end }}
+{{- end }}
+
+{{- if .Values.kibana.securityEnabled }}
+Note: X-Pack Security is enabled. Configure the Kibana user credentials
+to log in to the Kibana dashboard.
+{{- else }}
+Note: X-Pack Security is disabled. You can access Kibana without authentication.
+{{- end }}
+{{- end }}

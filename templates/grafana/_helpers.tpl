@@ -2,19 +2,19 @@
 Expand the name of the chart.
 */}}
 {{- define "grafana.name" -}}
-{{- default "grafana" $.Values.grafana.nameOverride | trunc 63 | trimSuffix "-" }}
+{{- $g := (index .Values "grafana" | default dict) -}}
+{{- default .Chart.Name ($g.nameOverride | default "") | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
 {{/*
 Create a default fully qualified app name.
-We truncate at 63 chars because some Kubernetes name fields are limited to this (by the DNS naming spec).
-If release name contains chart name it will be used as a full name.
 */}}
 {{- define "grafana.fullname" -}}
-{{- if $.Values.grafana.fullnameOverride }}
-{{- $.Values.grafana.fullnameOverride | trunc 63 | trimSuffix "-" }}
+{{- $g := (index .Values "grafana" | default dict) -}}
+{{- if $g.fullnameOverride }}
+{{- $g.fullnameOverride | trunc 63 | trimSuffix "-" }}
 {{- else }}
-{{- $name := default "grafana" $.Values.grafana.nameOverride }}
+{{- $name := default .Chart.Name ($g.nameOverride | default "") }}
 {{- if contains $name .Release.Name }}
 {{- .Release.Name | trunc 63 | trimSuffix "-" }}
 {{- else }}
@@ -24,22 +24,11 @@ If release name contains chart name it will be used as a full name.
 {{- end }}
 
 {{/*
-Create chart name and version as used by the chart label.
-*/}}
-{{- define "grafana.chart" -}}
-{{- printf "%s-%s" "grafana" .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
-{{- end }}
-
-{{/*
 Common labels
 */}}
 {{- define "grafana.labels" -}}
-helm.sh/chart: {{ include "grafana.chart" . }}
-{{ include "grafana.selectorLabels" . }}
-{{- if .Chart.AppVersion }}
-app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
-{{- end }}
-app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{ include "gpa-stack.labels" . }}
+app.kubernetes.io/component: grafana
 {{- end }}
 
 {{/*
@@ -48,15 +37,24 @@ Selector labels
 {{- define "grafana.selectorLabels" -}}
 app.kubernetes.io/name: {{ include "grafana.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
-app: {{ include "grafana.name" . }}
-release: {{ .Release.Name }}
+app.kubernetes.io/component: grafana
 {{- end }}
 
+{{/*
+Create the service name
+*/}}
+{{- define "grafana.serviceName" -}}
+{{- printf "%s-svc" (include "grafana.fullname" .) }}
+{{- end }}
 
+{{/*
+Create the service account name
+*/}}
 {{- define "grafana.serviceAccountName" -}}
-{{- if $.Values.grafana.serviceAccount.create }}
-{{- default (include "grafana.fullname" .) $.Values.grafana.serviceAccount.name }}-sa
+{{- $g := (index .Values "grafana" | default dict) -}}
+{{- if $g.serviceAccount.create }}
+{{- default (include "grafana.fullname" .) ($g.serviceAccount.name | default "") }}
 {{- else }}
-{{- default "default" $.Values.grafana.serviceAccount.name }}
+{{- default "default" ($g.serviceAccount.name | default "") }}
 {{- end }}
 {{- end }}

@@ -1,0 +1,18 @@
+{{- if .Values.alertmanager.storage.enabled -}}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "alertmanager.fullname" . }}-storage
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "alertmanager.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- if .Values.alertmanager.storage.storageClassName }}
+  storageClassName: {{ .Values.alertmanager.storage.storageClassName }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.alertmanager.storage.size | default "10Gi" }}
+{{- end }}

@@ -1,0 +1,200 @@
+{{- if or $.Values.grafana.enabled (not (hasKey .Values "grafana.enabled")) }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "grafana.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "grafana.labels" . | nindent 4 }}
+spec:
+  {{- if not $.Values.grafana.autoscaling.enabled }}
+  replicas: {{ .Values.grafana.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "grafana.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include "fullstack-monitoring/templates/grafana/grafana-configmap.yaml" . | sha256sum }}
+        checksum/datasources: {{ include "fullstack-monitoring/templates/grafana/grafana-configmaps-datasources.yaml" . | sha256sum }}
+        checksum/dashboards: {{ include "fullstack-monitoring/templates/grafana/grafana-configmap-dashboard-provider.yaml" . | sha256sum }}
+        {{- with .Values.grafana.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "grafana.labels" . | nindent 8 }}
+        {{- with .Values.grafana.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.grafana.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "grafana.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.grafana.podSecurityContext | nindent 8 }}
+      containers:
+        # Grafana container
+        - name: {{ .Values.grafana.podName }}
+          image: "{{ .Values.grafana.image.repository }}:{{ .Values.grafana.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.grafana.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.grafana.securityContext | nindent 12 }}
+          env:
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  apiVersion: v1
+                  fieldPath: status.podIP
+            - name: GF_SECURITY_ADMIN_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "grafana.fullname" . }}-secret
+                  key: grafana-admin-user
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "grafana.fullname" . }}-secret
+                  key: grafana-admin-password
+            {{- if .Values.grafana.adminPasswordSecret }}
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.grafana.adminPasswordSecret }}
+                  key: {{ .Values.grafana.adminPasswordSecretKey | default "password" }}
+            {{- end }}
+            - name: GF_PATHS_DATA
+              value: /var/lib/grafana
+            - name: GF_PATHS_LOGS
+              value: /var/log/grafana
+            - name: GF_PATHS_PLUGINS
+              value: /var/lib/grafana/plugins
+            - name: GF_PATHS_PROVISIONING
+              value: /etc/grafana/provisioning
+          ports:
+            - name: http
+              containerPort: {{ .Values.grafana.podPort }}
+              protocol: TCP
+          livenessProbe:
+            {{- toYaml .Values.grafana.livenessProbe | nindent 12 }}
+          readinessProbe:
+            {{- toYaml .Values.grafana.readinessProbe | nindent 12 }}
+          resources:
+            {{- toYaml .Values.grafana.resources | nindent 12 }}
+          volumeMounts:
+            - name: storage
+              mountPath: /var/lib/grafana
+            - name: datasources
+              mountPath: /etc/grafana/provisioning/datasources
+            - name: dashboards
+              mountPath: /etc/grafana/provisioning/dashboards
+            - name: config
+              mountPath: /etc/grafana/grafana.ini
+              subPath: grafana.ini
+            - name: dashboards
+              mountPath: /tmp/dashboards
+        # Grafana dashboard sidecar container
+        - name: grafana-sc-dashboard
+          image: quay.io/kiwigrid/k8s-sidecar:1.28.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: METHOD
+              value: WATCH
+            - name: LABEL
+              value: {{ .Values.grafana.dashboards.label | default "grafana_dashboard" }}
+            - name: LABEL_VALUE
+              value: {{ .Values.grafana.dashboards.labelValue | default "1" | quote }}
+            - name: FOLDER
+              value: /tmp/dashboards
+            - name: RESOURCE
+              value: both
+            - name: NAMESPACE
+              value: {{ .Values.grafana.dashboards.searchNamespace | default "ALL" }}
+            - name: REQ_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "grafana.fullname" . }}-secret
+                  key: grafana-admin-user
+            - name: REQ_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "grafana.fullname" . }}-secret
+                  key: grafana-admin-password
+            - name: REQ_URL
+              value: http://localhost:3000/api/admin/provisioning/dashboards/reload
+            - name: REQ_METHOD
+              value: POST
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            {{- toYaml .Values.grafana.resources | nindent 12 }}
+          volumeMounts:
+            - name: dashboards
+              mountPath: /tmp/dashboards
+        # Grafana datasources sidecar container
+        - name: grafana-sc-datasources
+          image: quay.io/kiwigrid/k8s-sidecar:1.28.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: METHOD
+              value: WATCH
+            - name: LABEL
+              value: grafana_datasource
+            - name: LABEL_VALUE
+              value: "1"
+            - name: FOLDER
+              value: /etc/grafana/provisioning/datasources
+            - name: RESOURCE
+              value: both
+            - name: REQ_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "grafana.fullname" . }}-secret
+                  key: grafana-admin-user
+            - name: REQ_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "grafana.fullname" . }}-secret
+                  key: grafana-admin-password
+            - name: REQ_URL
+              value: http://localhost:3000/api/admin/provisioning/datasources/reload
+            - name: REQ_METHOD
+              value: POST
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            {{- toYaml .Values.grafana.resources | nindent 12 }}
+          volumeMounts:
+            - name: datasources
+              mountPath: /etc/grafana/provisioning/datasources
+      volumes:
+        {{- if .Values.grafana.persistence.enabled }}
+        - name: storage
+          persistentVolumeClaim:
+            claimName: {{ include "grafana.fullname" . }}
+        {{- else }}
+        - name: storage
+          emptyDir: {}
+        {{- end }}
+        - name: datasources
+          configMap:
+            name: {{ include "grafana.fullname" . }}-datasource
+        - name: dashboards
+          configMap:
+            name: {{ include "grafana.fullname" . }}-dashboard-config
+        - name: config
+          configMap:
+            name: {{ include "grafana.fullname" . }}-config
+{{- end }}

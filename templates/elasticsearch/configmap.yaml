@@ -1,0 +1,70 @@
+{{- if .Values.elasticsearch.enabled -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "elasticsearch.fullname" . }}-config
+  labels:
+    {{- include "elasticsearch.labels" . | nindent 4 }}
+data:
+  elasticsearch.yml: |
+    cluster.name: {{ .Release.Name }}-elasticsearch
+    network.host: 0.0.0.0
+    http.port: 9200
+    transport.port: 9300
+
+    # Node roles are set via environment variables (node.roles)
+    # This file contains only cluster-wide settings
+
+    # Path configurations
+    path.data: /usr/share/elasticsearch/data
+    path.logs: /usr/share/elasticsearch/logs
+
+    # Discovery settings for master nodes
+    discovery.seed_hosts:
+      - {{ include "elasticsearch.masterService" . }}-0.{{ include "elasticsearch.masterService" . }}.{{ .Release.Namespace }}.svc.cluster.local
+      - {{ include "elasticsearch.masterService" . }}-1.{{ include "elasticsearch.masterService" . }}.{{ .Release.Namespace }}.svc.cluster.local
+      - {{ include "elasticsearch.masterService" . }}-2.{{ include "elasticsearch.masterService" . }}.{{ .Release.Namespace }}.svc.cluster.local
+
+    # Cluster formation
+    cluster.initial_master_nodes:
+      - {{ include "elasticsearch.master.fullname" . }}-0
+      - {{ include "elasticsearch.master.fullname" . }}-1
+      - {{ include "elasticsearch.master.fullname" . }}-2
+
+    # X-Pack security disabled for internal cluster communication
+    xpack.security.enabled: false
+    xpack.security.http.ssl.enabled: false
+    xpack.security.transport.ssl.enabled: false
+
+  jvm.options: |
+    ## JVM configuration - overridden by ES_JAVA_OPTS environment variable
+
+    # Heap size defaults
+    -Xms2g
+    -Xmx2g
+
+    # GC configuration
+    -XX:+UseG1GC
+    -XX:G1ReservePercent=25
+    -XX:InitiatingHeapOccupancyPercent=30
+
+    # JVM performance
+    -XX:+AlwaysPreTouch
+    -Xss1m
+    -Djava.awt.headless=true
+    -Dfile.encoding=UTF-8
+    -Djna.nosys=true
+    -Dio.netty.noUnsafe=true
+    -Dio.netty.noKeySetOptimization=true
+    -Dio.netty.recycler.maxCapacityPerThread=0
+    -Dlog4j.shutdownHookEnabled=false
+    -Dlog4j2.disable.jmx=true
+    -Dlog4j2.formatMsgNoLookups=true
+
+    # Heap dump on OOM
+    -XX:+HeapDumpOnOutOfMemoryError
+    -XX:HeapDumpPath=/usr/share/elasticsearch/data
+
+    # Retry on failed heap allocation
+    -XX:+ExitOnOutOfMemoryError
+{{- end }}
