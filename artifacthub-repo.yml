@@ -4,7 +4,7 @@
 repositoryID: # Will be filled after creating the repo on Artifact Hub
 owners:
   - name: Hassan Eid
-    email: your-email@example.com
+    email: hassaneid339@gmail.com
 licenseFiles:
   - LICENSE
 changelogLabels:
