@@ -5,6 +5,7 @@ A comprehensive, production-ready Kubernetes monitoring and logging stack packag
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 ![Helm](https://img.shields.io/badge/Helm-3.x-brightgreen.svg)
 ![Kubernetes](https://img.shields.io/badge/Kubernetes-1.25+-blue.svg)
+[![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/fullstack-monitoring)](https://artifacthub.io/packages/search?repo=fullstack-monitoring)
 
 ## Architecture
 
